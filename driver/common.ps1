@@ -1,0 +1,33 @@
+$HWID = 'BTHLEDevice\{00001812-0000-1000-8000-00805f9b34fb}_Dev_VID&020171_PID&042f'
+Add-Type @'
+using System; using System.ComponentModel; using System.Runtime.InteropServices;
+public static class NewDev {
+  [DllImport("newdev.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+  static extern bool UpdateDriverForPlugAndPlayDevicesW(IntPtr h, string hwid, string inf, uint flags, out bool reboot);
+  public static bool Force(string hwid, string inf) { bool r;
+    if (!UpdateDriverForPlugAndPlayDevicesW(IntPtr.Zero, hwid, inf, 1, out r)) { int e = Marshal.GetLastWin32Error(); throw new Exception("Windows refused the driver: 0x" + e.ToString("X8") + " " + new Win32Exception(e).Message); }
+    return r; } }
+'@
+function Get-Remote { Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'BTHLEDEVICE\{00001812-*VID&020171_PID&042F*' } }
+function Set-RemoteDriver($inf) { [NewDev]::Force($HWID, $inf) }
+function Show-Remote {
+  Get-Remote | ForEach-Object { $id = $_.InstanceId; $p = { param($k) (Get-PnpDeviceProperty -InstanceId $id -KeyName $k -ErrorAction SilentlyContinue).Data }
+    Write-Host "  $($_.FriendlyName): $($_.Status) $($_.Problem), setup file $(& $p 'DEVPKEY_Device_DriverInfPath')"
+    & $p 'DEVPKEY_Device_Children' | Where-Object { $_ } | ForEach-Object { Write-Host "    input device: $_" } }
+}
+function Save-Diagnostics($dir) {
+  Get-Content "$env:WINDIR\INF\setupapi.dev.log" -Tail 150 -ErrorAction SilentlyContinue | Out-File "$dir\setup_tail.txt" -Encoding utf8
+  Get-WinEvent -FilterHashtable @{LogName='System','Microsoft-Windows-Kernel-PnP/Configuration','Microsoft-Windows-DriverFrameworks-UserMode/Operational','Microsoft-Windows-CodeIntegrity/Operational';StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue |
+    ForEach-Object { "$($_.TimeCreated) $($_.ProviderName) [$($_.Id)] $($_.Message -replace '\s+',' ')" } | Out-File "$dir\events.txt" -Encoding utf8
+}
+function Get-FixPackages { @(Get-ChildItem "$env:WINDIR\INF\oem*.inf" | Where-Object { Select-String -Path $_.FullName -Pattern 'CatalogFile\s*=\s*FireRemoteFix\.cat' -Quiet } | ForEach-Object { $_.Name }) }
+function Get-FixCerts { @('LocalMachine\Root', 'LocalMachine\TrustedPublisher', 'CurrentUser\My' | ForEach-Object { Get-ChildItem "Cert:\$_" } | Where-Object { $_.Subject -eq 'CN=Fire Remote Fix (this PC only)' }) }
+# Removes our driver packages and certificates, except the ones listed.
+function Remove-Fix($keepInf = @(), $keepCert = @()) {
+  foreach ($n in (Get-FixPackages | Where-Object { $_ -notin $keepInf })) { & pnputil.exe /delete-driver $n /uninstall /force | Out-Host }
+  Get-FixCerts | Where-Object { $_.Thumbprint -notin $keepCert } | Remove-Item
+  $left = @(Get-FixPackages | Where-Object { $_ -notin $keepInf }).Count + @(Get-FixCerts | Where-Object { $_.Thumbprint -notin $keepCert }).Count
+  if ($left) { Write-Host "WARNING: $left item(s) could not be removed." -ForegroundColor Yellow }
+}
+$APP = "$env:ProgramFiles\FireRemote"; $LINK = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Fire Remote.lnk"
+function Stop-App { Get-Process FireRemote -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$APP\FireRemote.exe" } | Stop-Process -Force; Start-Sleep -Milliseconds 500 }

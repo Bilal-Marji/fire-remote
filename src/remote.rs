@@ -1,0 +1,81 @@
+//! The remote's buttons and the report format sent by the FireRemoteFix driver.
+
+pub struct Button {
+    pub code: u32,
+    /// Key used in config.json.
+    pub id: &'static str,
+    pub name: &'static str,
+    pub default: &'static str,
+}
+
+const fn b(code: u32, id: &'static str, name: &'static str, default: &'static str) -> Button {
+    Button { code, id, name, default }
+}
+
+pub const BUTTONS: [Button; 20] = [
+    b(0x01_66, "power", "Power", "Nothing"),
+    b(0x02_0221, "alexa", "Alexa (mic)", "Voice control"),
+    b(0x01_52, "up", "Up", "Up arrow"),
+    b(0x01_51, "down", "Down", "Down arrow"),
+    b(0x01_50, "left", "Left", "Left arrow"),
+    b(0x01_4F, "right", "Right", "Right arrow"),
+    b(0x01_58, "center", "Center", "Enter"),
+    b(0x01_F1, "back", "Back", "Browser back"),
+    b(0x02_0223, "home", "Home", "Show desktop"),
+    b(0x02_0040, "menu", "Menu", "Fullscreen (F)"),
+    b(0x02_00B4, "rewind", "Rewind", "Left arrow"),
+    b(0x02_00CD, "play", "Play / pause", "Play / pause"),
+    b(0x02_00B3, "forward", "Fast forward", "Right arrow"),
+    b(0x02_00E9, "volup", "Volume up", "Volume up"),
+    b(0x02_00EA, "voldown", "Volume down", "Volume down"),
+    b(0x02_00E2, "mute", "Mute", "Mute"),
+    b(0xA1, "app1", "App: top left", "open https://www.primevideo.com"),
+    b(0xA2, "app2", "App: top right", "open https://www.netflix.com"),
+    b(0xA3, "app3", "App: bottom left", "open https://www.disneyplus.com"),
+    b(0xA4, "app4", "App: bottom right", "open https://music.amazon.com"),
+];
+
+pub fn index_of(code: u32) -> Option<usize> {
+    BUTTONS.iter().position(|b| b.code == code)
+}
+
+/// `None`: not a button report. `Some(0)`: released. Otherwise the button code.
+/// The driver sends `EF 01 kk 00` for keys, `EF 02 lo hi` for media keys and `EF A1..A4` for app buttons.
+pub fn decode(r: &[u8]) -> Option<u32> {
+    if r.len() < 4 || r[0] != 0xEF {
+        return None;
+    }
+    Some(match r[1] {
+        0 => 0,
+        1 => 0x0100 | r[2] as u32,
+        2 => 0x02_0000 | (r[3] as u32) << 8 | r[2] as u32,
+        app => app as u32,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_button_decodes() {
+        // Bytes recorded from a real remote (VID 0171, PID 042F).
+        let seen: [([u8; 4], &str); 20] = [
+            ([0xEF, 1, 0x52, 0], "up"), ([0xEF, 1, 0x51, 0], "down"), ([0xEF, 1, 0x50, 0], "left"), ([0xEF, 1, 0x4F, 0], "right"),
+            ([0xEF, 1, 0x58, 0], "center"), ([0xEF, 1, 0xF1, 0], "back"), ([0xEF, 1, 0x66, 0], "power"), ([0xEF, 2, 0x23, 2], "home"),
+            ([0xEF, 2, 0x40, 0], "menu"), ([0xEF, 2, 0xB4, 0], "rewind"), ([0xEF, 2, 0xCD, 0], "play"), ([0xEF, 2, 0xB3, 0], "forward"),
+            ([0xEF, 2, 0xE9, 0], "volup"), ([0xEF, 2, 0xEA, 0], "voldown"), ([0xEF, 2, 0xE2, 0], "mute"), ([0xEF, 2, 0x21, 2], "alexa"),
+            ([0xEF, 0xA1, 0, 0], "app1"), ([0xEF, 0xA2, 0, 0], "app2"), ([0xEF, 0xA3, 0, 0], "app3"), ([0xEF, 0xA4, 0, 0], "app4"),
+        ];
+        for (bytes, id) in seen {
+            assert_eq!(BUTTONS[index_of(decode(&bytes).unwrap()).unwrap()].id, id);
+        }
+    }
+
+    #[test]
+    fn other_reports_are_ignored() {
+        assert_eq!(decode(&[0xEF, 0, 0, 0]), Some(0));
+        assert_eq!(decode(&[0xF0, 1, 2, 3]), None);
+        assert_eq!(decode(&[0xEF, 1]), None);
+    }
+}

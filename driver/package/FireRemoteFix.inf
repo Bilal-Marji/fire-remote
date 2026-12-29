@@ -1,0 +1,68 @@
+; Adds FireRemoteFix.dll on top of Windows' own HID-over-GATT driver, for ONE remote model
+; (Amazon 0171:042F). Settings below are copied from Windows' hidbthle.inf.
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %Mfg%
+CatalogFile = FireRemoteFix.cat
+DriverVer   = 12/29/2026,1.1.0.0
+PnpLockdown = 1
+
+[Manufacturer]
+%Mfg% = Remote,NTamd64.10.0...17134
+
+[Remote.NTamd64.10.0...17134]
+%Dev% = Fix, BTHLEDevice\{00001812-0000-1000-8000-00805f9b34fb}_Dev_VID&020171_PID&042f
+
+[SourceDisksNames]
+1 = %Disk%
+[SourceDisksFiles]
+FireRemoteFix.dll = 1
+[DestinationDirs]
+FixCopy = 13
+
+[Fix.NT]
+CopyFiles = FixCopy
+[FixCopy]
+FireRemoteFix.dll
+
+[Fix.NT.hw]
+AddReg = Fix_AddReg
+[Fix_AddReg]
+HKR,,"LowerFilters",                0x00010008, "WUDFRd"
+HKR,,"RetainWWIrpWhenDeviceAbsent", 0x00010001, 1
+HKR,,"HighDutyCycleScanWindow",     0x00010001, 0x12
+HKR,,"HighDutyCycleScanInterval",   0x00010001, 0x24
+HKR,,"LowDutyCycleScanWindow",      0x00010001, 0x12
+HKR,,"LowDutyCycleScanInterval",    0x00010001, 0x400
+HKR,,"LinkSupervisionTimeout",      0x00010001, 0xC8
+HKR,,"ConnectionLatency",           0x00010001, 0x00
+HKR,,"ConnectionIntervalMin",       0x00010001, 0x06
+HKR,,"ConnectionIntervalMax",       0x00010001, 0x0c
+
+[Fix.NT.Services]
+Include = hidbthle.inf
+Needs   = HidBthLE.NT.Services
+
+[Fix.NT.Wdf]
+UmdfService                = HidOverGatt, HidOverGatt_Install
+UmdfService                = FireRemoteFix, FireRemoteFix_Install
+UmdfServiceOrder           = HidOverGatt, FireRemoteFix
+UmdfKernelModeClientPolicy = AllowKernelModeClients
+UmdfFileObjectPolicy       = AllowNullAndUnknownFileObjects
+UmdfFsContextUsePolicy     = CanUseFsContext2
+UmdfHostPriority           = PriorityHigh
+UmdfMethodNeitherAction    = Copy
+
+[HidOverGatt_Install]
+UmdfLibraryVersion = 2.15.0
+ServiceBinary      = "%12%\UMDF\Microsoft.Bluetooth.Profiles.HidOverGatt.dll"
+[FireRemoteFix_Install]
+UmdfLibraryVersion = 2.15.0
+ServiceBinary      = "%13%\FireRemoteFix.dll"
+
+[Strings]
+Mfg  = "Fire Remote Fix (homemade)"
+Dev  = "Fire TV Remote (fixed)"
+Disk = "Fire Remote Fix"

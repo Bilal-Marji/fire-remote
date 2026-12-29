@@ -1,0 +1,14 @@
+target/
+*.exe
+*.dll
+*.cat
+*.obj
+*.lib
+*.exp
+*.pdb
+*.log
+*.etl
+install_log.txt
+certificate_thumbprint.txt
+setup_tail.txt
+events.txt
