@@ -33,7 +33,7 @@ How it stays small:
 - **This is an early release.** Installing from the public download, updating and uninstalling have all been tested, but only on that one PC.
 - **It installs a driver.** Windows needs that driver to be signed, and this project has no paid certificate. So setup makes a certificate on your PC, adds it to your PC's trusted lists, signs the driver, then destroys the signing key.
 - **It leaves Secure Boot alone** and does not use Windows' test mode.
-- **The remote's microphone doesn't work** on the PC. The Alexa button doesn't start Alexa. By default it turns mouse mode on and off.
+- **Fire Remote doesn't use the remote's microphone yet.** The Alexa button doesn't start Alexa. By default it starts Windows voice typing, which listens through your PC's microphone.
 
 If you'd rather not trust a certificate made this way, don't install it.
 
@@ -51,8 +51,8 @@ To update, run the new version's Install.cmd. Your button layout is kept.
 
 - Click a button in the picture or the list, then pick an action.
 - **Type your own** takes a shortcut, such as `ctrl+shift+t`, or `open` followed by a website, file or app, such as `open https://www.youtube.com`.
-- **Mouse mode** turns the remote into a mouse. Press the Alexa button to switch it on or off, or set another button to **Mouse mode**. While it's on, the arrows move the pointer (hold one to go faster), Center clicks, and Rewind and Fast forward scroll. The other buttons keep their usual jobs.
-- To type in a search box, click it in mouse mode, then press Channel / guide for Windows voice typing. It listens through your PC's microphone and uses Microsoft's online speech service.
+- **Mouse mode** turns the remote into a mouse. Press Channel / guide to switch it on or off, or set another button to **Mouse mode**. While it's on, the arrows move the pointer (hold one to go faster), Center clicks, and Rewind and Fast forward scroll. The other buttons keep their usual jobs.
+- To type in a search box, click it in mouse mode, then press Alexa for Windows voice typing. It uses Microsoft's online speech service.
 - Turn on **Test mode** to check the remote. Every button becomes Volume up, and your layout is kept.
 - Your layout is saved as you change it, in `%APPDATA%\FireRemote\config.json`. It's a plain text file with one line per button, so you can back it up or copy it to another PC.
 - Closing the window keeps the remote working. Fire Remote stays in the tray, where you can also pause it or exit.
