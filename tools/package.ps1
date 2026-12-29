@@ -20,5 +20,5 @@ Copy-Item "$root\installer\*" $out
 Copy-Item "$root\LICENSE" "$out\LICENSE.txt"
 Copy-Item "$drv\FireRemoteFix.inf", "$drv\FireRemoteFix.dll", "$drv\FireRemoteFix.cat" "$out\driver"
 Compress-Archive "$out\*" "$out.zip" -Force
-"$((Get-FileHash "$out.zip").Hash.ToLower())  $name.zip" | Out-File "$root\release\SHA256SUMS.txt" -Encoding ascii
+[IO.File]::WriteAllText("$root\release\SHA256SUMS.txt", "$((Get-FileHash "$out.zip").Hash.ToLower())  $name.zip`n")
 Get-Item "$out.zip" | ForEach-Object { "$($_.Name) $([math]::Round($_.Length/1KB)) KB" }

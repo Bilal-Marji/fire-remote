@@ -6,9 +6,31 @@ Got an old Fire TV Stick in a drawer? Its Bluetooth remote can control your Wind
 
 **This is an unofficial project. It is not affiliated with, or endorsed by, Amazon.** Fire TV and Alexa are trademarks of Amazon.
 
+## Small and quiet
+
+Fire Remote is written in Rust and talks to Windows directly. There is no browser engine, no .NET and no background service.
+
+| | Measured on the test PC |
+| --- | --- |
+| Memory in the tray | about 2.5 to 3 MB (private memory) |
+| Memory with the window open | about 3 MB |
+| CPU while idle | 0 ms over 20 seconds |
+| App size | 274 KB |
+| Download | 217 KB, driver and installer included |
+
+An earlier version of the app, in C#, used about 35 MB for the same job.
+
+How it stays small:
+
+- **It sleeps until Windows reports a button press.** Nothing checks the remote on a schedule. A timer runs only while you hold a button that repeats, such as volume.
+- **The window exists only while it's open.** Closing it frees the drawing code's resources, and only the tray part stays.
+- **It draws its own window** with Windows' built-in graphics, instead of shipping a UI framework.
+- **It has two direct dependencies:** `windows-sys` for calling Windows, and `serde_json` for the settings file.
+
 ## Before you install
 
 - **It has been tested on one remote and one PC**: the remote from a Fire TV Stick 4K (2nd gen), on 64-bit Windows 11. The remote's Bluetooth ID must be **VID 0171, PID 042F**. Setup ignores other remotes.
+- **This is an early release.** Updating with this installer has been tested. A first install on a clean PC, and the uninstaller, haven't been fully tested yet.
 - **It installs a driver.** Windows needs that driver to be signed, and this project has no paid certificate. So setup makes a certificate on your PC, adds it to your PC's trusted lists, signs the driver, then destroys the signing key.
 - **It leaves Secure Boot alone** and does not use Windows' test mode.
 - **The remote's microphone doesn't work** on the PC. The Alexa button doesn't start Alexa. By default it opens Windows Voice access, which listens through your PC's microphone. You can change it to anything else.
@@ -17,7 +39,7 @@ If you'd rather not trust a certificate made this way, don't install it.
 
 ## Install
 
-1. Get `FireRemote-<version>.zip` from the Releases page and unzip all of it.
+1. Get `FireRemote-<version>.zip` from the [Releases page](https://github.com/Bilal-Marji/fire-remote/releases) and unzip all of it.
 2. Double-click **Install.cmd**. It lists what it will change and asks before doing anything.
 3. If the remote isn't paired yet, setup opens Bluetooth settings. Choose **Add device > Bluetooth**, then hold **Home** on the remote until it shows up.
 
