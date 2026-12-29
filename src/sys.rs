@@ -30,8 +30,23 @@ fn send(inputs: &[INPUT]) -> bool {
     unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) == inputs.len() as u32 }
 }
 
-fn keys(codes: &[u16]) -> Result<(), &'static str> {
-    let one = |vk: u16, up: bool| unsafe {
+/// Presses a key without letting go, or lets go of it.
+pub fn key(vk: u16, up: bool) -> Result<(), &'static str> {
+    if send(&[key_input(vk, up)]) { Ok(()) } else { Err("Windows blocked the key press") }
+}
+
+/// The keyboard settings in Windows: milliseconds before a held key repeats, and between repeats.
+pub fn key_repeat() -> (u64, f64) {
+    let (mut delay, mut speed) = (1u32, 31u32);
+    unsafe {
+        SystemParametersInfoW(SPI_GETKEYBOARDDELAY, 0, (&raw mut delay).cast(), 0);
+        SystemParametersInfoW(SPI_GETKEYBOARDSPEED, 0, (&raw mut speed).cast(), 0);
+    }
+    ((delay.min(3) as u64 + 1) * 250, 1000.0 / (2.5 + speed.min(31) as f64 * 27.5 / 31.0))
+}
+
+fn key_input(vk: u16, up: bool) -> INPUT {
+    unsafe {
         let extended = matches!(vk, 0x21..=0x2E | 0x5B | 0xA6..=0xB7);
         let mut i: INPUT = zeroed();
         i.r#type = INPUT_KEYBOARD;
@@ -40,7 +55,11 @@ fn keys(codes: &[u16]) -> Result<(), &'static str> {
             dwFlags: if extended { KEYEVENTF_EXTENDEDKEY } else { 0 } | if up { KEYEVENTF_KEYUP } else { 0 }, time: 0, dwExtraInfo: 0,
         };
         i
-    };
+    }
+}
+
+fn keys(codes: &[u16]) -> Result<(), &'static str> {
+    let one = key_input;
     let all: Vec<INPUT> = codes.iter().map(|&k| one(k, false)).chain(codes.iter().rev().map(|&k| one(k, true))).collect();
     if send(&all) { Ok(()) } else { Err("Windows blocked the key press") }
 }

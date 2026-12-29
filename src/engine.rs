@@ -3,7 +3,7 @@ use crate::actions::Action;
 
 pub const FIRST_REPEAT_MS: u64 = 400;
 pub const REPEAT_MS: u64 = 90;
-/// How often the pointer moves while an arrow is held in mouse mode.
+/// How often a held key or the moving pointer is looked after.
 pub const GLIDE_MS: u64 = 15;
 /// How far one tap moves the pointer. Distances are in pixels on a 1080p screen.
 pub const TAP: i32 = 12;
@@ -16,6 +16,8 @@ pub struct Engine {
     repeating: Option<(Action, u64)>,
     /// How far the pointer has moved during this press.
     moved: i32,
+    /// Key repeats sent during this press.
+    sent: u64,
 }
 
 /// Distance after holding an arrow for `ms`: a short pause, then speeding up from 200 to 1500 pixels a second.
@@ -25,8 +27,8 @@ fn travel(ms: u64) -> i32 {
     TAP + (200.0 * ramp + 650.0 * ramp * ramp + 1500.0 * (t - ramp)) as i32
 }
 
-pub fn first_delay(action: &Action) -> u64 { if matches!(action, Action::Move(..)) { GLIDE_MS } else { FIRST_REPEAT_MS } }
-pub fn next_delay(action: &Action) -> u64 { if matches!(action, Action::Move(..)) { GLIDE_MS } else { REPEAT_MS } }
+pub fn first_delay(action: &Action) -> u64 { if !matches!(action, Action::Scroll(_)) { GLIDE_MS } else { FIRST_REPEAT_MS } }
+pub fn next_delay(action: &Action) -> u64 { if !matches!(action, Action::Scroll(_)) { GLIDE_MS } else { REPEAT_MS } }
 
 impl Engine {
     /// Returns true when this report is a new press.
@@ -35,6 +37,7 @@ impl Engine {
         self.held = code;
         self.repeating = None;
         self.moved = TAP;
+        self.sent = 0;
         code != 0
     }
     /// Call after an action ran successfully. Returns true if a repeat timer is needed.
@@ -53,6 +56,16 @@ impl Engine {
         let step = travel((now + GIVE_UP_MS).saturating_sub(end)) - self.moved;
         self.moved += step;
         step
+    }
+    pub fn held(&self) -> u32 { self.held }
+    /// How many key repeats to send now, for a keyboard that waits `delay` ms and then repeats every `every` ms.
+    pub fn repeats_due(&mut self, now: u64, delay: u64, every: f64) -> u64 {
+        let Some((_, end)) = self.repeating else { return 0 };
+        let held = (now + GIVE_UP_MS).saturating_sub(end);
+        let total = if held < delay { 0 } else { 1 + ((held - delay) as f64 / every) as u64 };
+        let due = total.saturating_sub(self.sent);
+        self.sent = total.max(self.sent);
+        due.min(3) // after a hiccup, don't catch up in one jump
     }
     pub fn reset(&mut self) { *self = Self::default(); }
 }
@@ -102,6 +115,19 @@ mod tests {
         };
         assert_eq!(hold(10), (TAP, TAP + 2350), "a tap is one nudge, and 2 seconds crosses a 1080p screen");
         assert_eq!(hold(50), hold(10), "a slow timer covers the same distance");
+    }
+
+    #[test]
+    fn held_keys_repeat_like_a_keyboard() {
+        for step in [1, 16, 31] {
+            let mut e = Engine::default();
+            e.report(1);
+            e.hold(parse("Volume up").unwrap(), 0);
+            let sent: Vec<u64> = (0..=1500u64).step_by(step).map(|t| e.repeats_due(t, 500, 1000.0 / 30.0)).collect();
+            assert_eq!(sent.iter().take(499 / step).sum::<u64>(), 0, "nothing before the delay");
+            let total: u64 = sent.iter().sum();
+            assert!((30..=31).contains(&total), "30 a second, whatever the timer does: {total}");
+        }
     }
 
     #[test]

@@ -35,6 +35,8 @@ pub struct App {
     pub paused: bool,
     mouse: bool,
     engine: Engine,
+    /// Key held down right now because its button is.
+    down: Option<u16>,
     /// Device path of our remote, or `None` for any other device.
     devices: HashMap<usize, Option<String>>,
     /// Only while voice typing uses the remote's microphone.
@@ -81,7 +83,10 @@ impl App {
         self.say(if on { "Test mode: press every button once. Your layout is kept." } else { "Test mode is off. Your layout is back." }, Tone::Good);
     }
 
+    fn let_go(&mut self) { if let Some(k) = self.down.take() { let _ = sys::key(k, true); } }
+
     fn on_report(&mut self, code: u32, device: HANDLE) {
+        if code != self.engine.held() { self.let_go(); }
         if !self.engine.report(code) { return; }
         let Some(i) = remote::index_of(code) else { self.say(format!("Unknown button (code {code:X})."), Tone::Bad); return };
         self.lit = Some(i);
@@ -104,7 +109,10 @@ impl App {
         let pointing = pointer.is_some() && !self.test_mode;
         let action = if self.test_mode { Action::Keys(vec![0xAF]) } else { pointer.unwrap_or_else(|| self.actions[i].clone()) };
         let first = engine::first_delay(&action) as u32;
-        let result = sys::run(&action, self.host, WM_OPEN_FAILED);
+        let result = match &action {
+            Action::Keys(k) if action.repeats() => { self.down = Some(k[0]); sys::key(k[0], false) }
+            _ => sys::run(&action, self.host, WM_OPEN_FAILED),
+        };
         if result.is_ok() && self.engine.hold(action, now()) { unsafe { SetTimer(self.host, HOLD_TIMER, first, None); } }
         if self.test_mode { self.tried[i] = true; }
         match result {
@@ -170,7 +178,7 @@ fn main() {
         if let Some(w) = warning { status = (w, Tone::Bad); }
         APP.with(|a| *a.borrow_mut() = Some(App {
             host: null_mut(), ui: null_mut(), config, actions, status, lit: None, selected: 0, test_mode: false, tried: [false; BUTTONS.len()], paused: dev.is_some(), mouse: false,
-            engine: Engine::default(), devices: HashMap::new(), mic: None, show_msg, taskbar_msg: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
+            engine: Engine::default(), down: None, devices: HashMap::new(), mic: None, show_msg, taskbar_msg: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
         }));
         if let Some(file) = shot {
             with(|a| if has("--test") { a.set_test_mode(true); a.tried[..18].fill(true); let s = a.test_progress(); a.say(s, Tone::Good) } else { a.lit = Some(13); a.selected = 13; a.say("Volume up: Volume up", Tone::Good) });
@@ -190,6 +198,7 @@ fn main() {
         if !has("--tray") { ui::show(); }
         let mut m: MSG = zeroed();
         while GetMessageW(&mut m, null_mut(), 0, 0) > 0 { TranslateMessage(&m); DispatchMessageW(&m); }
+        with(|a| a.let_go());
         drop(with(|a| a.mic.take())); // the remote's microphone goes off, the PC's comes back
         tray(host, NIM_DELETE);
     }
@@ -228,7 +237,7 @@ unsafe fn tray_menu(host: HWND) {
     DestroyMenu(menu);
     match picked {
         1 => ui::show(),
-        2 => { with(|a| { a.paused = !a.paused; a.engine.reset(); if let Some(m) = &a.mic { m.stop(); } }); tray(host, NIM_MODIFY); }
+        2 => { with(|a| { a.paused = !a.paused; a.engine.reset(); a.let_go(); if let Some(m) = &a.mic { m.stop(); } }); tray(host, NIM_MODIFY); }
         3 => { with(|a| { let on = !a.test_mode; a.set_test_mode(on) }); }
         4 => { sys::set_start_with_windows(!sys::starts_with_windows()); }
         5 => { ui::close(); PostQuitMessage(0); }
@@ -267,13 +276,17 @@ unsafe fn on_raw_input(l: LPARAM) {
 unsafe extern "system" fn host_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match m {
         WM_INPUT => on_raw_input(l),
-        WM_INPUT_DEVICE_CHANGE => { with(|a| { a.devices.clear(); a.engine.reset(); }); }
+        WM_INPUT_DEVICE_CHANGE => { with(|a| { a.devices.clear(); a.engine.reset(); a.let_go(); }); }
         WM_TIMER if w == HOLD_TIMER => match with(|a| a.engine.tick(now())).flatten() {
             Some(action) => {
-                let _ = if matches!(action, Action::Move(..)) { sys::glide(&action, with(|a| a.engine.glide(now())).unwrap_or(0)) } else { sys::run(&action, h, WM_OPEN_FAILED) };
+                let _ = if let Action::Keys(k) = &action {
+                    let (delay, every) = sys::key_repeat();
+                    for _ in 0..with(|a| a.engine.repeats_due(now(), delay, every)).unwrap_or(0) { let _ = sys::key(k[0], false); }
+                    Ok(())
+                } else if matches!(action, Action::Move(..)) { sys::glide(&action, with(|a| a.engine.glide(now())).unwrap_or(0)) } else { sys::run(&action, h, WM_OPEN_FAILED) };
                 SetTimer(h, HOLD_TIMER, engine::next_delay(&action) as u32, None);
             }
-            None => { KillTimer(h, HOLD_TIMER); }
+            None => { KillTimer(h, HOLD_TIMER); with(|a| a.let_go()); }
         },
         WM_MIC => {
             if with(|a| a.on_mic(w)) == Some(true) { let _ = sys::voice_typing(); }
