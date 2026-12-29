@@ -1,3 +1,5 @@
+# Shared by setup.ps1 and uninstall.ps1.
+$SUBJECT = 'CN=Fire Remote Fix (this PC only)'
 $HWID = 'BTHLEDevice\{00001812-0000-1000-8000-00805f9b34fb}_Dev_VID&020171_PID&042f'
 Add-Type @'
 using System; using System.ComponentModel; using System.Runtime.InteropServices;
@@ -21,7 +23,7 @@ function Save-Diagnostics($dir) {
     ForEach-Object { "$($_.TimeCreated) $($_.ProviderName) [$($_.Id)] $($_.Message -replace '\s+',' ')" } | Out-File "$dir\events.txt" -Encoding utf8
 }
 function Get-FixPackages { @(Get-ChildItem "$env:WINDIR\INF\oem*.inf" | Where-Object { Select-String -Path $_.FullName -Pattern 'CatalogFile\s*=\s*FireRemoteFix\.cat' -Quiet } | ForEach-Object { $_.Name }) }
-function Get-FixCerts { @('LocalMachine\Root', 'LocalMachine\TrustedPublisher', 'CurrentUser\My' | ForEach-Object { Get-ChildItem "Cert:\$_" } | Where-Object { $_.Subject -eq 'CN=Fire Remote Fix (this PC only)' }) }
+function Get-FixCerts { @('LocalMachine\Root', 'LocalMachine\TrustedPublisher', 'CurrentUser\My' | ForEach-Object { Get-ChildItem "Cert:\$_" } | Where-Object { $_.Subject -eq $SUBJECT }) }
 # Removes our driver packages and certificates, except the ones listed.
 function Remove-Fix($keepInf = @(), $keepCert = @()) {
   foreach ($n in (Get-FixPackages | Where-Object { $_ -notin $keepInf })) { & pnputil.exe /delete-driver $n /uninstall /force | Out-Host }
@@ -30,4 +32,10 @@ function Remove-Fix($keepInf = @(), $keepCert = @()) {
   if ($left) { Write-Host "WARNING: $left item(s) could not be removed." -ForegroundColor Yellow }
 }
 $APP = "$env:ProgramFiles\FireRemote"; $LINK = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Fire Remote.lnk"
-function Stop-App { Get-Process FireRemote -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$APP\FireRemote.exe" } | Stop-Process -Force; Start-Sleep -Milliseconds 500 }
+$UNINSTALL_KEY = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\FireRemote'
+function Stop-App { Get-Process FireRemote -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$APP\FireRemote.exe" } | ForEach-Object { $_.Kill(); [void]$_.WaitForExit(5000) } }
+function Test-Admin { ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators') }
+function Restart-AsAdmin($script) {
+  try { Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$script`"" }
+  catch { Write-Host 'Admin rights are needed, so nothing was changed.' -ForegroundColor Yellow; Read-Host 'Press Enter to close' }
+}

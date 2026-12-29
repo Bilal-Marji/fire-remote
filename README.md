@@ -1,24 +1,80 @@
 # Fire Remote
 
-Use an Amazon Fire TV Bluetooth remote as a programmable remote for a Windows 11 PC.
+Got an old Fire TV Stick in a drawer? Its Bluetooth remote can control your Windows PC. Fire Remote lets you choose what each button does: volume, play/pause, shortcuts, mouse clicks, or opening a website, file or app.
 
-![The set-up window](assets/window.png)
+![Fire Remote's window, with a picture of the remote and an action for each button](assets/window.png)
 
-Work in progress. Tested with one remote so far: VID 0171, PID 042F (Fire TV Stick 4K, 2nd gen).
+**This is an unofficial project. It is not affiliated with, or endorsed by, Amazon.** Fire TV and Alexa are trademarks of Amazon.
 
-| Folder | What it is |
+## Before you install
+
+- **It has been tested on one remote and one PC**: the remote from a Fire TV Stick 4K (2nd gen), on 64-bit Windows 11. The remote's Bluetooth ID must be **VID 0171, PID 042F**. Setup ignores other remotes.
+- **It installs a driver.** Windows needs that driver to be signed, and this project has no paid certificate. So setup makes a certificate on your PC, adds it to your PC's trusted lists, signs the driver, then destroys the signing key.
+- **It leaves Secure Boot alone** and does not use Windows' test mode.
+- **The remote's microphone doesn't work** on the PC. The Alexa button works as an ordinary button.
+
+If you'd rather not trust a certificate made this way, don't install it.
+
+## Install
+
+1. Get `FireRemote-<version>.zip` from the Releases page and unzip all of it.
+2. Double-click **Install.cmd**. It lists what it will change and asks before doing anything.
+3. If the remote isn't paired yet, setup opens Bluetooth settings. Choose **Add device > Bluetooth**, then hold **Home** on the remote until it shows up.
+
+Windows may warn you about the download, because the files aren't signed by a known publisher.
+
+To update, run the new version's Install.cmd. Your button layout is kept.
+
+## Use
+
+- Click a button in the picture or the list, then pick an action.
+- **Type your own** takes a shortcut, such as `ctrl+shift+t`, or `open` followed by a website, file or app, such as `open https://www.youtube.com`.
+- Turn on **Test mode** to check the remote. Every button becomes Volume up, and your layout is kept.
+- Your layout is saved as you change it, in `%APPDATA%\FireRemote\config.json`. It's a plain text file with one line per button, so you can back it up or copy it to another PC.
+- Closing the window keeps the remote working. Fire Remote stays in the tray, where you can also pause it or exit.
+
+The buttons, including volume, only work while Fire Remote is running. Turn on **Start with Windows** if you want that all the time.
+
+![Test mode, with the buttons that work so far in green](assets/test-mode.png)
+
+## Uninstall
+
+Go to **Settings > Apps > Installed apps > Fire Remote > Uninstall**. This removes the app, the driver and the certificate. Your layout stays in `%APPDATA%\FireRemote`; delete that folder if you don't want it.
+
+## How it works
+
+The remote describes its buttons to the PC in a "report map". Windows rejects this remote's map with Code 10, because one entry is missing its usage. The driver in `driver/` sits on top of Windows' own Bluetooth driver and does two things:
+
+1. It changes one byte, which marks the bad entry as constant. Windows then accepts the map. The change is made only if that exact faulty pattern is found, once.
+2. It passes button presses to the app in the remote's own vendor report, which Windows ignores. That way a button does only what you chose.
+
+It runs in user mode, and it doesn't store or send anything. The app uses no network connection of its own.
+
+| Folder | What's in it |
 | --- | --- |
-| `src/` | The app, in Rust (version 2) |
-| `driver/` | A small user-mode driver. Windows rejects this remote's report map because of one byte. The driver corrects it and passes button presses to the app. |
-| `tools/` | `install-app.ps1` installs or updates the app. `ui-check.ps1` tests the window on a paused copy. |
-| `legacy/` | The first version of the app, in C#. `driver/install.ps1` still expects this one. |
+| `src/` | The app, in Rust |
+| `driver/` | The driver, in C, and its tests |
+| `installer/` | Setup and uninstall scripts |
+| `tools/` | `package.ps1` builds the download. `ui-check.ps1` tests the window on a paused copy of the app. |
 
-## Build and test
+## Build it yourself
 
-```sh
+For the app, you need Rust and the Windows SDK:
+
+```powershell
 cargo test
 cargo build --release
-powershell -File tools/ui-check.ps1 -Exe target/release/fire-remote.exe
+powershell -File tools\ui-check.ps1 -Exe target\release\fire-remote.exe
 ```
 
-If the linker says it cannot open an output file, the folder path is too long for Windows. Set `CARGO_TARGET_DIR` to a short folder.
+For the driver, you also need the Visual Studio 2022 Build Tools and the Windows Driver Kit (NuGet package `Microsoft.Windows.WDK.x64`). Unpack it, run `driver\build.cmd <folder>`, copy `FireRemoteFix.dll` into `driver\package`, then run `tools\package.ps1`.
+
+If the linker says it can't open an output file, the folder path is too long for Windows. Set `CARGO_TARGET_DIR` to a short folder.
+
+## Credit
+
+[hackyday/firetv-remote-mapper](https://github.com/hackyday/firetv-remote-mapper) documents the button codes of a similar remote, which helped to work out this one.
+
+## License
+
+[MIT](LICENSE)
