@@ -30,7 +30,7 @@ How it stays small:
 ## Before you install
 
 - **It has been tested on one remote and one PC**: the remote from a Fire TV Stick 4K (2nd gen), on 64-bit Windows 11. The remote's Bluetooth ID must be **VID 0171, PID 042F**. Setup ignores other remotes.
-- **This is an early release.** Updating with this installer has been tested. A first install on a clean PC, and the uninstaller, haven't been fully tested yet.
+- **This is an early release.** Installing from the public download, updating and uninstalling have all been tested, but only on that one PC.
 - **It installs a driver.** Windows needs that driver to be signed, and this project has no paid certificate. So setup makes a certificate on your PC, adds it to your PC's trusted lists, signs the driver, then destroys the signing key.
 - **It leaves Secure Boot alone** and does not use Windows' test mode.
 - **The remote's microphone doesn't work** on the PC. The Alexa button doesn't start Alexa. By default it opens Windows Voice access, which listens through your PC's microphone. You can change it to anything else.
