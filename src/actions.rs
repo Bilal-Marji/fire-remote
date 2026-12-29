@@ -9,6 +9,26 @@ pub enum Action {
     Click(Mouse),
     /// Start Windows Voice access, or wake it / put it to sleep.
     VoiceControl,
+    /// Switch the arrows between their normal job and moving the pointer.
+    MouseMode,
+    /// Move the pointer: right/left and down/up, each -1, 0 or 1.
+    Move(i8, i8),
+    /// Turn the wheel: 1 is up, -1 is down.
+    Scroll(i8),
+}
+
+/// What a button does while mouse mode is on. `None`: the same as always.
+pub fn in_mouse_mode(button: &str) -> Option<Action> {
+    Some(match button {
+        "up" => Action::Move(0, -1),
+        "down" => Action::Move(0, 1),
+        "left" => Action::Move(-1, 0),
+        "right" => Action::Move(1, 0),
+        "center" => Action::Click(Mouse::Left),
+        "rewind" => Action::Scroll(1),
+        "forward" => Action::Scroll(-1),
+        _ => return None,
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,7 +37,7 @@ pub enum Mouse { Left, Right, Middle }
 impl Action {
     /// Holding the button repeats only things that make sense to repeat.
     pub fn repeats(&self) -> bool {
-        matches!(self, Action::Keys(k) if k.len() == 1 && matches!(k[0], 0x25..=0x28 | 0xAE | 0xAF | 0x21 | 0x22 | 0x08))
+        matches!(self, Action::Move(..) | Action::Scroll(_)) || matches!(self, Action::Keys(k) if k.len() == 1 && matches!(k[0], 0x25..=0x28 | 0xAE | 0xAF | 0x21 | 0x22 | 0x08))
     }
 }
 
@@ -28,12 +48,14 @@ pub const PRESETS: &[(&str, &str)] = &[
     ("Space", "space"), ("Enter", "enter"), ("Up arrow", "up"), ("Down arrow", "down"), ("Left arrow", "left"), ("Right arrow", "right"),
     ("Browser back", "alt+left"), ("Next tab", "ctrl+tab"), ("Previous tab", "ctrl+shift+tab"), ("Close tab", "ctrl+w"),
     ("Switch window", "alt+tab"), ("Show desktop", "win+d"), ("Captions (C)", "c"), ("Windows key", "win"), ("Left click", "left_click"),
-    ("Right click", "right_click"), ("Middle click", "middle_click"), ("Voice typing", "win+h"), ("Voice control", "voice_control"),
+    ("Right click", "right_click"), ("Middle click", "middle_click"), ("Voice typing", "win+h"),
+    ("Mouse mode", "mouse_mode"),
 ];
 
 const ALIASES: &[(&str, &str)] = &[
     ("next", "next_track"), ("previous", "prev_track"), ("prev", "prev_track"), ("windows", "win"), ("start menu", "win"),
     ("escape key", "esc"), ("vol up", "volume_up"), ("vol down", "volume_down"), ("fullscreen", "f"),
+    ("voice control", "voice_control"), // no longer in the list, but older layouts can have it
 ];
 
 const KEYS: &[(&str, u16)] = &[
@@ -83,6 +105,7 @@ pub fn parse(input: &str) -> Result<Action, String> {
         "right_click" => Ok(Action::Click(Mouse::Right)),
         "middle_click" => Ok(Action::Click(Mouse::Middle)),
         "voice_control" => Ok(Action::VoiceControl),
+        "mouse_mode" => Ok(Action::MouseMode),
         combo => combo.split('+').map(str::trim).map(|k| key(k).ok_or_else(|| format!("don't know the key \"{k}\""))).collect::<Result<_, _>>().map(Action::Keys),
     }
 }
@@ -106,12 +129,22 @@ mod tests {
         assert_eq!(parse("previous"), parse("Previous track"));
         assert_eq!(parse("f24"), Ok(Action::Keys(vec![0x87])));
         assert_eq!(parse(""), Ok(Action::Nothing));
+        assert_eq!(parse("Voice control"), Ok(Action::VoiceControl), "from a 2.0 layout");
     }
 
     #[test]
     fn mistakes_are_explained() {
         assert!(parse("ctrl+banana").unwrap_err().contains("banana"));
         for bad in ["open ", "??", "f25", "f0", "ctrl+", "é", "naïve key"] { assert!(parse(bad).is_err(), "{bad}"); }
+    }
+
+    #[test]
+    fn mouse_mode_changes_only_the_navigation_buttons() {
+        let changed: Vec<&str> = crate::remote::BUTTONS.iter().map(|b| b.id).filter(|id| in_mouse_mode(id).is_some()).collect();
+        assert_eq!(changed, ["up", "down", "left", "right", "center", "rewind", "forward"]);
+        assert_eq!(parse("Mouse mode"), Ok(Action::MouseMode));
+        assert!(!Action::MouseMode.repeats());
+        assert!(!in_mouse_mode("center").unwrap().repeats());
     }
 
     #[test]

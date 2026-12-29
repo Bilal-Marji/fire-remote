@@ -1,9 +1,9 @@
 //! Everything the app does to the PC: key presses, clicks, opening things, start-up setting.
-use fire_remote::actions::{Action, Mouse};
+use fire_remote::{actions::{Action, Mouse}, engine};
 use std::{mem::{size_of, zeroed}, ptr::{null, null_mut}};
 use windows_sys::Win32::{
     Foundation::*, System::{Com::*, Diagnostics::ToolHelp::*, Registry::*},
-    UI::{Input::KeyboardAndMouse::*, Shell::ShellExecuteW, WindowsAndMessaging::{PostMessageW, SW_SHOWNORMAL}},
+    UI::{Input::KeyboardAndMouse::*, Shell::ShellExecuteW, WindowsAndMessaging::*},
 };
 
 pub fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
@@ -15,6 +15,9 @@ pub fn run(action: &Action, host: HWND, failed_msg: u32) -> Result<(), &'static 
         Action::Keys(k) => keys(k),
         Action::Click(m) => click(*m),
         Action::Open(target) => { open(target.clone(), host, failed_msg); Ok(()) }
+        Action::MouseMode => Ok(()), // the app keeps track of this one
+        Action::Move(..) => glide(action, engine::TAP),
+        Action::Scroll(way) => mouse(MOUSEEVENTF_WHEEL, 0, 0, *way as i32 * 120),
         Action::VoiceControl if process_running("voiceaccess.exe") => keys(&[VK_MENU, VK_SHIFT, b'B' as u16]),
         Action::VoiceControl => { open("voiceaccess.exe".into(), host, failed_msg); Ok(()) }
     }
@@ -47,6 +50,36 @@ fn click(button: Mouse) -> Result<(), &'static str> {
     };
     let one = |flags| unsafe { let mut i: INPUT = zeroed(); i.r#type = INPUT_MOUSE; i.Anonymous.mi.dwFlags = flags; i };
     if send(&[one(down), one(up)]) { Ok(()) } else { Err("Windows blocked the click") }
+}
+
+fn mouse(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32, data: i32) -> Result<(), &'static str> {
+    let mut i: INPUT = unsafe { zeroed() };
+    i.r#type = INPUT_MOUSE;
+    i.Anonymous.mi = MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 };
+    if send(&[i]) { Ok(()) } else { Err("Windows blocked the pointer") }
+}
+
+/// Puts the pointer on an exact pixel. A relative move would be changed by the user's mouse speed settings.
+fn point_at(x: i32, y: i32) -> Result<(), &'static str> {
+    let (left, top, w, h) = unsafe { (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN)) };
+    let part = |v: i32, size: i32| ((v.clamp(0, size - 1) as i64 * 65536 + 32768) / size.max(1) as i64) as i32;
+    mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, part(x - left, w.max(1)), part(y - top, h.max(1)), 0)
+}
+
+/// Moves the pointer `distance` (pixels on a 1080p screen, more on a bigger one) the way `action` says.
+pub fn glide(action: &Action, distance: i32) -> Result<(), &'static str> {
+    let Action::Move(dx, dy) = *action else { return Ok(()) };
+    if distance == 0 { return Ok(()); }
+    let mut p = POINT { x: 0, y: 0 };
+    if unsafe { GetCursorPos(&mut p) } == 0 { return Err("Windows blocked the pointer"); }
+    let px = (distance * unsafe { GetSystemMetrics(SM_CYSCREEN) }.max(1080) + 540) / 1080;
+    point_at(p.x + dx as i32 * px, p.y + dy as i32 * px)
+}
+
+/// Puts the pointer in the middle of the window in use, so it's easy to find.
+pub fn center_pointer() {
+    let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    if unsafe { GetWindowRect(GetForegroundWindow(), &mut r) } != 0 { let _ = point_at((r.left + r.right) / 2, (r.top + r.bottom) / 2); }
 }
 
 /// On its own thread, because opening a website can take a moment and the remote must stay responsive.
@@ -90,5 +123,29 @@ pub fn set_start_with_windows(on: bool) -> bool {
         let Ok(exe) = std::env::current_exe() else { return false };
         let v = wide(&format!("\"{}\" --tray", exe.display()));
         RegSetKeyValueW(HKEY_CURRENT_USER, wide(RUN_KEY).as_ptr(), wide(RUN_NAME).as_ptr(), REG_SZ, v.as_ptr().cast(), v.len() as u32 * 2) == ERROR_SUCCESS
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Moves the real pointer for a moment, then puts it back: cargo test -- --ignored
+    #[test]
+    #[ignore]
+    fn pointer_lands_on_the_exact_pixel() {
+        let at = || unsafe { let mut p = POINT { x: 0, y: 0 }; GetCursorPos(&mut p); std::thread::sleep(std::time::Duration::from_millis(30)); GetCursorPos(&mut p); (p.x, p.y) };
+        let start = at();
+        let mut seen = vec![];
+        for want in [(300, 300), (301, 300), (777, 555), (1023, 611)] { point_at(want.0, want.1).unwrap(); seen.push((want, at())); }
+        let before = at();
+        glide(&Action::Move(-1, 0), 100).unwrap();
+        let left = at();
+        glide(&Action::Move(0, 1), 100).unwrap();
+        let down = at();
+        point_at(start.0, start.1).unwrap();
+        for (want, got) in seen { assert_eq!(want, got); }
+        assert!(left.0 <= before.0 - 100 && left.1 == before.1, "{before:?} {left:?}");
+        assert!(down.1 >= left.1 + 100 && down.0 == left.0, "{left:?} {down:?}");
     }
 }

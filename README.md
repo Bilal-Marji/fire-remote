@@ -15,14 +15,14 @@ Fire Remote is written in Rust and talks to Windows directly. There is no browse
 | Memory in the tray | about 2.5 to 3 MB (private memory) |
 | Memory with the window open | about 3 MB |
 | CPU while idle | 0 ms over 20 seconds |
-| App size | 274 KB |
-| Download | 217 KB, driver and installer included |
+| App size | 277 KB |
+| Download | 218 KB, driver and installer included |
 
 An earlier version of the app, in C#, used about 35 MB for the same job.
 
 How it stays small:
 
-- **It sleeps until Windows reports a button press.** Nothing checks the remote on a schedule. A timer runs only while you hold a button that repeats, such as volume.
+- **It sleeps until Windows reports a button press.** Nothing checks the remote on a schedule. A timer runs only while you hold a button that repeats, such as volume or an arrow.
 - **The window exists only while it's open.** Closing it frees the drawing code's resources, and only the tray part stays.
 - **It draws its own window** with Windows' built-in graphics, instead of shipping a UI framework.
 - **It has two direct dependencies:** `windows-sys` for calling Windows, and `serde_json` for the settings file.
@@ -33,7 +33,7 @@ How it stays small:
 - **This is an early release.** Installing from the public download, updating and uninstalling have all been tested, but only on that one PC.
 - **It installs a driver.** Windows needs that driver to be signed, and this project has no paid certificate. So setup makes a certificate on your PC, adds it to your PC's trusted lists, signs the driver, then destroys the signing key.
 - **It leaves Secure Boot alone** and does not use Windows' test mode.
-- **The remote's microphone doesn't work** on the PC. The Alexa button doesn't start Alexa. By default it opens Windows Voice access, which listens through your PC's microphone. You can change it to anything else.
+- **The remote's microphone doesn't work** on the PC. The Alexa button doesn't start Alexa. By default it turns mouse mode on and off.
 
 If you'd rather not trust a certificate made this way, don't install it.
 
@@ -51,6 +51,8 @@ To update, run the new version's Install.cmd. Your button layout is kept.
 
 - Click a button in the picture or the list, then pick an action.
 - **Type your own** takes a shortcut, such as `ctrl+shift+t`, or `open` followed by a website, file or app, such as `open https://www.youtube.com`.
+- **Mouse mode** turns the remote into a mouse. Press the Alexa button to switch it on or off, or set another button to **Mouse mode**. While it's on, the arrows move the pointer (hold one to go faster), Center clicks, and Rewind and Fast forward scroll. The other buttons keep their usual jobs.
+- To type in a search box, click it in mouse mode, then press Channel / guide for Windows voice typing. It listens through your PC's microphone and uses Microsoft's online speech service.
 - Turn on **Test mode** to check the remote. Every button becomes Volume up, and your layout is kept.
 - Your layout is saved as you change it, in `%APPDATA%\FireRemote\config.json`. It's a plain text file with one line per button, so you can back it up or copy it to another PC.
 - Closing the window keeps the remote working. Fire Remote stays in the tray, where you can also pause it or exit.

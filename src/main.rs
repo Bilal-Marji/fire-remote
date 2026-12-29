@@ -31,6 +31,7 @@ pub struct App {
     pub test_mode: bool,
     pub tried: [bool; BUTTONS.len()],
     pub paused: bool,
+    mouse: bool,
     engine: Engine,
     devices: HashMap<usize, bool>,
     show_msg: u32,
@@ -65,6 +66,9 @@ impl App {
         if t.is_empty() { "Nothing" } else { t }
     }
 
+    /// Off as soon as no button is set to Mouse mode, so nobody can get stuck in it.
+    fn mouse_on(&self) -> bool { self.mouse && self.actions.contains(&Action::MouseMode) }
+
     pub fn set_test_mode(&mut self, on: bool) {
         self.test_mode = on;
         self.tried = [false; BUTTONS.len()];
@@ -78,13 +82,23 @@ impl App {
         self.lit = Some(i);
         self.selected = i;
         if self.paused { self.say(format!("{}: paused.", BUTTONS[i].name), Tone::Quiet); return; }
-        let action = if self.test_mode { Action::Keys(vec![0xAF]) } else { self.actions[i].clone() };
+        if !self.test_mode && self.actions[i] == Action::MouseMode {
+            self.mouse = !self.mouse_on();
+            if self.mouse { sys::center_pointer(); }
+            self.say(if self.mouse { "Mouse mode is on: arrows move the pointer, center clicks, rewind and fast forward scroll." } else { "Mouse mode is off." }, Tone::Good);
+            return;
+        }
+        let pointer = if self.mouse_on() { actions::in_mouse_mode(BUTTONS[i].id) } else { None };
+        let pointing = pointer.is_some() && !self.test_mode;
+        let action = if self.test_mode { Action::Keys(vec![0xAF]) } else { pointer.unwrap_or_else(|| self.actions[i].clone()) };
+        let first = engine::first_delay(&action) as u32;
         let result = sys::run(&action, self.host, WM_OPEN_FAILED);
-        if result.is_ok() && self.engine.hold(action, now()) { unsafe { SetTimer(self.host, HOLD_TIMER, engine::FIRST_REPEAT_MS as u32, None); } }
+        if result.is_ok() && self.engine.hold(action, now()) { unsafe { SetTimer(self.host, HOLD_TIMER, first, None); } }
         if self.test_mode { self.tried[i] = true; }
         match result {
             Err(e) => self.say(format!("{}: {e}.", BUTTONS[i].name), Tone::Bad),
             Ok(()) if self.test_mode => { let s = self.test_progress(); self.say(s, Tone::Good) }
+            Ok(()) if pointing => self.say(format!("{}: mouse mode.", BUTTONS[i].name), Tone::Good),
             Ok(()) => { let s = format!("{}: {}", BUTTONS[i].name, self.label(i)); self.say(s, Tone::Good) }
         }
     }
@@ -130,7 +144,7 @@ fn main() {
         }
         if let Some(w) = warning { status = (w, Tone::Bad); }
         APP.with(|a| *a.borrow_mut() = Some(App {
-            host: null_mut(), ui: null_mut(), config, actions, status, lit: None, selected: 0, test_mode: false, tried: [false; BUTTONS.len()], paused: dev.is_some(),
+            host: null_mut(), ui: null_mut(), config, actions, status, lit: None, selected: 0, test_mode: false, tried: [false; BUTTONS.len()], paused: dev.is_some(), mouse: false,
             engine: Engine::default(), devices: HashMap::new(), show_msg, taskbar_msg: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
         }));
         if let Some(file) = shot {
@@ -167,7 +181,7 @@ unsafe fn tray(host: HWND, what: NOTIFY_ICON_MESSAGE) {
     n.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     n.uCallbackMessage = WM_TRAY;
     n.hIcon = app_icon(GetSystemMetrics(SM_CXSMICON));
-    let tip = if with(|a| a.paused) == Some(true) { "Fire Remote (paused)" } else { "Fire Remote" };
+    let tip = match with(|a| (a.paused, a.mouse_on())) { Some((true, _)) => "Fire Remote (paused)", Some((_, true)) => "Fire Remote (mouse mode)", _ => "Fire Remote" };
     for (d, s) in n.szTip.iter_mut().zip(wide(tip)) { *d = s; }
     Shell_NotifyIconW(what, &n);
 }
@@ -212,11 +226,13 @@ unsafe fn on_raw_input(l: LPARAM) {
     let (len, count) = (word(at), word(at + 4));
     if len == 0 { return; }
     let device = head.hDevice;
+    let before = with(|a| a.mouse_on());
     with(|a| if a.is_our_remote(device) {
         for r in bytes[at + 8..].chunks_exact(len).take(count) {
             if let Some(code) = remote::decode(r) { a.on_report(code); }
         }
     });
+    if with(|a| a.mouse_on()) != before { if let Some(host) = with(|a| a.host) { tray(host, NIM_MODIFY); } }
     ui::refresh();
 }
 
@@ -225,7 +241,10 @@ unsafe extern "system" fn host_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LR
         WM_INPUT => on_raw_input(l),
         WM_INPUT_DEVICE_CHANGE => { with(|a| { a.devices.clear(); a.engine.reset(); }); }
         WM_TIMER if w == HOLD_TIMER => match with(|a| a.engine.tick(now())).flatten() {
-            Some(action) => { let _ = sys::run(&action, h, WM_OPEN_FAILED); SetTimer(h, HOLD_TIMER, engine::REPEAT_MS as u32, None); }
+            Some(action) => {
+                let _ = if matches!(action, Action::Move(..)) { sys::glide(&action, with(|a| a.engine.glide(now())).unwrap_or(0)) } else { sys::run(&action, h, WM_OPEN_FAILED) };
+                SetTimer(h, HOLD_TIMER, engine::next_delay(&action) as u32, None);
+            }
             None => { KillTimer(h, HOLD_TIMER); }
         },
         WM_OPEN_FAILED => {

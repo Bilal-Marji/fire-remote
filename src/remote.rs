@@ -14,7 +14,7 @@ const fn b(code: u32, id: &'static str, name: &'static str, default: &'static st
 
 pub const BUTTONS: [Button; 21] = [
     b(0x01_66, "power", "Power", "Nothing"),
-    b(0x02_0221, "alexa", "Alexa (mic)", "Voice control"),
+    b(0x02_0221, "alexa", "Alexa (mic)", "Mouse mode"),
     b(0x01_52, "up", "Up", "Up arrow"),
     b(0x01_51, "down", "Down", "Down arrow"),
     b(0x01_50, "left", "Left", "Left arrow"),
@@ -29,7 +29,7 @@ pub const BUTTONS: [Button; 21] = [
     b(0x02_00E9, "volup", "Volume up", "Volume up"),
     b(0x02_00EA, "voldown", "Volume down", "Volume down"),
     b(0x02_00E2, "mute", "Mute", "Mute"),
-    b(0x02_008D, "guide", "Channel / guide", "Nothing"),
+    b(0x02_008D, "guide", "Channel / guide", "Voice typing"),
     b(0xA1, "app1", "App: top left", "open https://www.primevideo.com"),
     b(0xA2, "app2", "App: top right", "open https://www.netflix.com"),
     b(0xA3, "app3", "App: bottom left", "open https://www.disneyplus.com"),
