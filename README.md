@@ -11,7 +11,7 @@ Got an old Fire TV Stick in a drawer? Its Bluetooth remote can control your Wind
 - **It has been tested on one remote and one PC**: the remote from a Fire TV Stick 4K (2nd gen), on 64-bit Windows 11. The remote's Bluetooth ID must be **VID 0171, PID 042F**. Setup ignores other remotes.
 - **It installs a driver.** Windows needs that driver to be signed, and this project has no paid certificate. So setup makes a certificate on your PC, adds it to your PC's trusted lists, signs the driver, then destroys the signing key.
 - **It leaves Secure Boot alone** and does not use Windows' test mode.
-- **The remote's microphone doesn't work** on the PC. The Alexa button works as an ordinary button.
+- **The remote's microphone doesn't work** on the PC. The Alexa button doesn't start Alexa. By default it opens Windows Voice access, which listens through your PC's microphone. You can change it to anything else.
 
 If you'd rather not trust a certificate made this way, don't install it.
 
