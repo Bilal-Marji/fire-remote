@@ -53,6 +53,7 @@ To update, run the new version's Install.cmd. Your button layout is kept.
 - **Type your own** takes a shortcut, such as `ctrl+shift+t`, or `open` followed by a website, file or app, such as `open https://www.youtube.com`.
 - **Mouse mode** turns the remote into a mouse. Press Channel / guide to switch it on or off, or set another button to **Mouse mode**. While it's on, the arrows move the pointer (hold one to go faster), Center clicks, and Rewind and Fast forward scroll. The other buttons keep their usual jobs.
 - To type in a search box, click it in mouse mode, then press Alexa for Windows voice typing. It uses Microsoft's online speech service. Press Alexa again to stop.
+- Tap a volume button quickly to change the volume faster. Holding it doesn't work, because the remote reports volume and mute as released the moment you press them.
 - Turn on **Test mode** to check the remote. Every button becomes Volume up, and your layout is kept.
 - Your layout is saved as you change it, in `%APPDATA%\FireRemote\config.json`. It's a plain text file with one line per button, so you can back it up or copy it to another PC.
 - Closing the window keeps the remote working. Fire Remote stays in the tray, where you can also pause it or exit.

@@ -110,7 +110,11 @@ impl App {
         let action = if self.test_mode { Action::Keys(vec![0xAF]) } else { pointer.unwrap_or_else(|| self.actions[i].clone()) };
         let first = engine::first_delay(&action) as u32;
         let result = match &action {
-            Action::Keys(k) if action.repeats() => { self.down = Some(k[0]); sys::key(k[0], false) }
+            Action::Keys(k) if action.repeats() => {
+                self.down = Some(k[0]);
+                let steps = if matches!(k[0], 0xAE | 0xAF) && !self.test_mode { self.engine.volume_steps(now()) } else { 1 };
+                (0..steps).try_for_each(|_| sys::key(k[0], false))
+            }
             _ => sys::run(&action, self.host, WM_OPEN_FAILED),
         };
         if result.is_ok() && self.engine.hold(action, now()) { unsafe { SetTimer(self.host, HOLD_TIMER, first, None); } }

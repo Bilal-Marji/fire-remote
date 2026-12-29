@@ -1,6 +1,6 @@
 [package]
 name = "fire-remote"
-version = "2.2.1"
+version = "2.2.2"
 edition = "2021"
 description = "Use an Amazon Fire TV Bluetooth remote as a programmable remote for Windows"
 license = "MIT"

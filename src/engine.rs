@@ -18,7 +18,12 @@ pub struct Engine {
     moved: i32,
     /// Key repeats sent during this press.
     sent: u64,
+    /// Button, time and count of the latest quick taps.
+    taps: (u32, u64, u64),
 }
+
+/// Taps closer together than this count as quick.
+const QUICK_MS: u64 = 400;
 
 /// Distance after holding an arrow for `ms`: a short pause, then speeding up from 200 to 1500 pixels a second.
 fn travel(ms: u64) -> i32 {
@@ -56,6 +61,14 @@ impl Engine {
         let step = travel((now + GIVE_UP_MS).saturating_sub(end)) - self.moved;
         self.moved += step;
         step
+    }
+    /// How many steps this press of a volume button is worth. The remote reports volume buttons as released
+    /// at once, so holding them can't be seen. Quick taps count for more instead: 1, 2, 3, then 4 steps each.
+    pub fn volume_steps(&mut self, now: u64) -> u64 {
+        let (button, last, count) = self.taps;
+        let count = if button == self.held && now.saturating_sub(last) <= QUICK_MS { count + 1 } else { 1 };
+        self.taps = (self.held, now, count);
+        count.min(4)
     }
     pub fn held(&self) -> u32 { self.held }
     /// How many key repeats to send now, for a keyboard that waits `delay` ms and then repeats every `every` ms.
@@ -128,6 +141,17 @@ mod tests {
             let total: u64 = sent.iter().sum();
             assert!((30..=31).contains(&total), "30 a second, whatever the timer does: {total}");
         }
+    }
+
+    #[test]
+    fn quick_volume_taps_go_further() {
+        let mut e = Engine::default();
+        let mut tap = |code, at| { e.report(code); let n = e.volume_steps(at); e.report(0); n };
+        assert_eq!([0, 200, 400, 600, 800, 1000].map(|t| tap(1, t)), [1, 2, 3, 4, 4, 4]);
+        assert_eq!(tap(1, 1401), 1, "a pause starts over");
+        assert_eq!(tap(1, 1600), 2);
+        assert_eq!(tap(2, 1700), 1, "so does the other button");
+        assert_eq!(tap(1, 1800), 1);
     }
 
     #[test]
