@@ -58,7 +58,7 @@ if ($ok) {
     Remove-Fix $new @($cert.Thumbprint)
     Write-Host 'Installing the Fire Remote app...'
     Stop-App; New-Item $APP -ItemType Directory -Force | Out-Null
-    Copy-Item "$dir\..\app\FireRemote.exe", "$dir\uninstall.ps1", "$dir\common.ps1" $APP -Force
+    Copy-Item "$dir\..\legacy\FireRemote.exe", "$dir\uninstall.ps1", "$dir\common.ps1" $APP -Force
     $l = (New-Object -ComObject WScript.Shell).CreateShortcut($LINK); $l.TargetPath = "$APP\FireRemote.exe"; $l.Save()
     Show-Remote
     Start-Process explorer.exe "`"$APP\FireRemote.exe`""      # through Explorer, so the app does not run as admin

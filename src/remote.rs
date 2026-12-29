@@ -12,7 +12,7 @@ const fn b(code: u32, id: &'static str, name: &'static str, default: &'static st
     Button { code, id, name, default }
 }
 
-pub const BUTTONS: [Button; 20] = [
+pub const BUTTONS: [Button; 21] = [
     b(0x01_66, "power", "Power", "Nothing"),
     b(0x02_0221, "alexa", "Alexa (mic)", "Voice control"),
     b(0x01_52, "up", "Up", "Up arrow"),
@@ -29,6 +29,7 @@ pub const BUTTONS: [Button; 20] = [
     b(0x02_00E9, "volup", "Volume up", "Volume up"),
     b(0x02_00EA, "voldown", "Volume down", "Volume down"),
     b(0x02_00E2, "mute", "Mute", "Mute"),
+    b(0x02_008D, "guide", "Channel / guide", "Nothing"),
     b(0xA1, "app1", "App: top left", "open https://www.primevideo.com"),
     b(0xA2, "app2", "App: top right", "open https://www.netflix.com"),
     b(0xA3, "app3", "App: bottom left", "open https://www.disneyplus.com"),
@@ -60,11 +61,11 @@ mod tests {
     #[test]
     fn every_button_decodes() {
         // Bytes recorded from a real remote (VID 0171, PID 042F).
-        let seen: [([u8; 4], &str); 20] = [
+        let seen: [([u8; 4], &str); 21] = [
             ([0xEF, 1, 0x52, 0], "up"), ([0xEF, 1, 0x51, 0], "down"), ([0xEF, 1, 0x50, 0], "left"), ([0xEF, 1, 0x4F, 0], "right"),
             ([0xEF, 1, 0x58, 0], "center"), ([0xEF, 1, 0xF1, 0], "back"), ([0xEF, 1, 0x66, 0], "power"), ([0xEF, 2, 0x23, 2], "home"),
             ([0xEF, 2, 0x40, 0], "menu"), ([0xEF, 2, 0xB4, 0], "rewind"), ([0xEF, 2, 0xCD, 0], "play"), ([0xEF, 2, 0xB3, 0], "forward"),
-            ([0xEF, 2, 0xE9, 0], "volup"), ([0xEF, 2, 0xEA, 0], "voldown"), ([0xEF, 2, 0xE2, 0], "mute"), ([0xEF, 2, 0x21, 2], "alexa"),
+            ([0xEF, 2, 0xE9, 0], "volup"), ([0xEF, 2, 0xEA, 0], "voldown"), ([0xEF, 2, 0xE2, 0], "mute"), ([0xEF, 2, 0x21, 2], "alexa"), ([0xEF, 2, 0x8D, 0], "guide"),
             ([0xEF, 0xA1, 0, 0], "app1"), ([0xEF, 0xA2, 0, 0], "app2"), ([0xEF, 0xA3, 0, 0], "app3"), ([0xEF, 0xA4, 0, 0], "app4"),
         ];
         for (bytes, id) in seen {

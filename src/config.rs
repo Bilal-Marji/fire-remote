@@ -73,7 +73,7 @@ mod tests {
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(&p, "{\r\n  \"power\": \"Escape\",\r\n  \"app1\": \"\"\r\n}\r\n").unwrap();
         let c = Config::load(&p).0;
-        assert_eq!((c.text[0].as_str(), c.text[16].as_str(), c.text[2].as_str()), ("Escape", "", "Up arrow"));
+        assert_eq!((c.text[0].as_str(), c.text[17].as_str(), c.text[2].as_str()), ("Escape", "", "Up arrow"));
         fs::write(&p, "{oops").unwrap();
         assert!(Config::load(&p).1.is_some());
         assert_eq!(fs::read_to_string(p.with_extension("json.unreadable")).unwrap(), "{oops");

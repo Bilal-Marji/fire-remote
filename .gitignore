@@ -12,3 +12,4 @@ install_log.txt
 certificate_thumbprint.txt
 setup_tail.txt
 events.txt
+release/
