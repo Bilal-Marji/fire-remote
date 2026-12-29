@@ -15,8 +15,8 @@ Fire Remote is written in Rust and talks to Windows directly. There is no browse
 | Memory in the tray | about 2.5 to 3 MB (private memory) |
 | Memory with the window open | about 3 MB |
 | CPU while idle | 0 ms over 20 seconds |
-| App size | 277 KB |
-| Download | 218 KB, driver and installer included |
+| App size | 447 KB |
+| Download | 315 KB, driver and installer included |
 
 An earlier version of the app, in C#, used about 35 MB for the same job.
 
@@ -25,7 +25,7 @@ How it stays small:
 - **It sleeps until Windows reports a button press.** Nothing checks the remote on a schedule. A timer runs only while you hold a button that repeats, such as volume or an arrow.
 - **The window exists only while it's open.** Closing it frees the drawing code's resources, and only the tray part stays.
 - **It draws its own window** with Windows' built-in graphics, instead of shipping a UI framework.
-- **It has two direct dependencies:** `windows-sys` for calling Windows, and `serde_json` for the settings file.
+- **It has few dependencies:** `windows-sys` and `windows` for calling Windows, `serde_json` for the settings file, and a Rust copy of the Opus decoder for the remote's microphone, which only runs while you talk.
 
 ## Before you install
 
@@ -33,7 +33,7 @@ How it stays small:
 - **This is an early release.** Installing from the public download, updating and uninstalling have all been tested, but only on that one PC.
 - **It installs a driver.** Windows needs that driver to be signed, and this project has no paid certificate. So setup makes a certificate on your PC, adds it to your PC's trusted lists, signs the driver, then destroys the signing key.
 - **It leaves Secure Boot alone** and does not use Windows' test mode.
-- **Fire Remote doesn't use the remote's microphone yet.** The Alexa button doesn't start Alexa. By default it starts Windows voice typing, which listens through your PC's microphone.
+- **The Alexa button doesn't start Alexa.** By default it starts Windows voice typing. That uses your PC's microphone, unless you set up the remote's own (see below).
 
 If you'd rather not trust a certificate made this way, don't install it.
 
@@ -52,7 +52,7 @@ To update, run the new version's Install.cmd. Your button layout is kept.
 - Click a button in the picture or the list, then pick an action.
 - **Type your own** takes a shortcut, such as `ctrl+shift+t`, or `open` followed by a website, file or app, such as `open https://www.youtube.com`.
 - **Mouse mode** turns the remote into a mouse. Press Channel / guide to switch it on or off, or set another button to **Mouse mode**. While it's on, the arrows move the pointer (hold one to go faster), Center clicks, and Rewind and Fast forward scroll. The other buttons keep their usual jobs.
-- To type in a search box, click it in mouse mode, then press Alexa for Windows voice typing. It uses Microsoft's online speech service.
+- To type in a search box, click it in mouse mode, then press Alexa for Windows voice typing. It uses Microsoft's online speech service. Press Alexa again to stop.
 - Turn on **Test mode** to check the remote. Every button becomes Volume up, and your layout is kept.
 - Your layout is saved as you change it, in `%APPDATA%\FireRemote\config.json`. It's a plain text file with one line per button, so you can back it up or copy it to another PC.
 - Closing the window keeps the remote working. Fire Remote stays in the tray, where you can also pause it or exit.
@@ -60,6 +60,16 @@ To update, run the new version's Install.cmd. Your button layout is kept.
 The buttons, including volume, only work while Fire Remote is running. Turn on **Start with Windows** if you want that all the time.
 
 ![Test mode, with the buttons that work so far in green](assets/test-mode.png)
+
+## Use the remote's own microphone (optional)
+
+Windows can't use the remote's microphone directly. Fire Remote can pass its sound to a virtual microphone, which voice typing then listens to:
+
+1. Install [VB-CABLE](https://vb-audio.com/Cable/), a free driver by VB-Audio. It isn't part of Fire Remote.
+2. VB-CABLE may make itself your default speaker, so your sound goes quiet. If it does, choose your own speakers again in **Settings > System > Sound**.
+3. Set a button to **Voice typing**. Alexa has it by default.
+
+Press the button, talk into the remote, and press it again to stop. The remote's microphone is on only while you talk, and Fire Remote doesn't save the sound. It makes the virtual microphone the default while you talk, then puts your own back. Without VB-CABLE, voice typing uses your PC's microphone.
 
 ## Uninstall
 
@@ -97,8 +107,8 @@ If the linker says it can't open an output file, the folder path is too long for
 
 ## Credit
 
-[hackyday/firetv-remote-mapper](https://github.com/hackyday/firetv-remote-mapper) documents the button codes of a similar remote, which helped to work out this one.
+[hackyday/firetv-remote-mapper](https://github.com/hackyday/firetv-remote-mapper) documents the button codes of a similar remote, which helped to work out this one. [fire-remote-client](https://github.com/justanotheruseer/fire-remote-client) and [remotio](https://github.com/todayporton/remotio) worked out how these remotes send their microphone's sound.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The Opus decoder has its own license, in [THIRD_PARTY.txt](THIRD_PARTY.txt).

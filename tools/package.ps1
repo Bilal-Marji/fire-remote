@@ -17,7 +17,7 @@ if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item "$out\driver" -ItemType Directory -Force | Out-Null
 Copy-Item "$target\release\fire-remote.exe" "$out\FireRemote.exe"
 Copy-Item "$root\installer\*" $out
-Copy-Item "$root\LICENSE" "$out\LICENSE.txt"
+Copy-Item "$root\LICENSE" "$out\LICENSE.txt"; Copy-Item "$root\THIRD_PARTY.txt" $out
 Copy-Item "$drv\FireRemoteFix.inf", "$drv\FireRemoteFix.dll", "$drv\FireRemoteFix.cat" "$out\driver"
 Compress-Archive "$out\*" "$out.zip" -Force
 [IO.File]::WriteAllText("$root\release\SHA256SUMS.txt", "$((Get-FileHash "$out.zip").Hash.ToLower())  $name.zip`n")

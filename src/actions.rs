@@ -9,6 +9,8 @@ pub enum Action {
     Click(Mouse),
     /// Start Windows Voice access, or wake it / put it to sleep.
     VoiceControl,
+    /// Windows voice typing, through the remote's own microphone if VB-CABLE is installed.
+    VoiceTyping,
     /// Switch the arrows between their normal job and moving the pointer.
     MouseMode,
     /// Move the pointer: right/left and down/up, each -1, 0 or 1.
@@ -48,7 +50,7 @@ pub const PRESETS: &[(&str, &str)] = &[
     ("Space", "space"), ("Enter", "enter"), ("Up arrow", "up"), ("Down arrow", "down"), ("Left arrow", "left"), ("Right arrow", "right"),
     ("Browser back", "alt+left"), ("Next tab", "ctrl+tab"), ("Previous tab", "ctrl+shift+tab"), ("Close tab", "ctrl+w"),
     ("Switch window", "alt+tab"), ("Show desktop", "win+d"), ("Captions (C)", "c"), ("Windows key", "win"), ("Left click", "left_click"),
-    ("Right click", "right_click"), ("Middle click", "middle_click"), ("Voice typing", "win+h"),
+    ("Right click", "right_click"), ("Middle click", "middle_click"), ("Voice typing", "voice_typing"),
     ("Mouse mode", "mouse_mode"),
 ];
 
@@ -105,6 +107,7 @@ pub fn parse(input: &str) -> Result<Action, String> {
         "right_click" => Ok(Action::Click(Mouse::Right)),
         "middle_click" => Ok(Action::Click(Mouse::Middle)),
         "voice_control" => Ok(Action::VoiceControl),
+        "voice_typing" => Ok(Action::VoiceTyping),
         "mouse_mode" => Ok(Action::MouseMode),
         combo => combo.split('+').map(str::trim).map(|k| key(k).ok_or_else(|| format!("don't know the key \"{k}\""))).collect::<Result<_, _>>().map(Action::Keys),
     }

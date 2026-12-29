@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 //! The part that is always running: a hidden window that listens to the remote, and the tray icon.
 //! The set-up window (ui.rs) exists only while it is open.
+mod mic;
 mod sys;
 mod ui;
 
@@ -14,6 +15,7 @@ use windows_sys::Win32::{
 
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_OPEN_FAILED: u32 = WM_APP + 2;
+const WM_MIC: u32 = WM_APP + 3;
 const HOLD_TIMER: usize = 1;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -33,7 +35,10 @@ pub struct App {
     pub paused: bool,
     mouse: bool,
     engine: Engine,
-    devices: HashMap<usize, bool>,
+    /// Device path of our remote, or `None` for any other device.
+    devices: HashMap<usize, Option<String>>,
+    /// Only while voice typing uses the remote's microphone.
+    mic: Option<mic::Mic>,
     show_msg: u32,
     taskbar_msg: u32,
 }
@@ -76,7 +81,7 @@ impl App {
         self.say(if on { "Test mode: press every button once. Your layout is kept." } else { "Test mode is off. Your layout is back." }, Tone::Good);
     }
 
-    fn on_report(&mut self, code: u32) {
+    fn on_report(&mut self, code: u32, device: HANDLE) {
         if !self.engine.report(code) { return; }
         let Some(i) = remote::index_of(code) else { self.say(format!("Unknown button (code {code:X})."), Tone::Bad); return };
         self.lit = Some(i);
@@ -86,6 +91,13 @@ impl App {
             self.mouse = !self.mouse_on();
             if self.mouse { sys::center_pointer(); }
             self.say(if self.mouse { "Mouse mode is on: arrows move the pointer, center clicks, rewind and fast forward scroll." } else { "Mouse mode is off." }, Tone::Good);
+            return;
+        }
+        if !self.test_mode && self.actions[i] == Action::VoiceTyping {
+            if let Some(m) = &self.mic { m.stop(); return; }
+            let Some(Some(path)) = self.devices.get(&(device as usize)).cloned() else { return };
+            let host = self.host as usize;
+            self.mic = Some(mic::Mic::start(path, move |e| unsafe { PostMessageW(host as HWND, WM_MIC, e as usize, 0); }));
             return;
         }
         let pointer = if self.mouse_on() { actions::in_mouse_mode(BUTTONS[i].id) } else { None };
@@ -112,12 +124,25 @@ impl App {
         }
     }
 
+    /// A step in using the remote's microphone. Returns true if voice typing has to be opened or closed.
+    fn on_mic(&mut self, event: usize) -> bool {
+        use mic::Event::*;
+        let is = |e: mic::Event| e as usize == event;
+        if !is(Ready) { self.mic = None; }
+        if is(Ready) { self.say("Voice typing: talk into the remote. Press again to stop.", Tone::Good); }
+        else if is(NoCable) { self.say("Voice typing, with the PC's microphone.", Tone::Good); }
+        else if is(Silent) { self.say("The remote's microphone sent no sound. Try again.", Tone::Bad); }
+        else { self.say("Voice typing stopped.", Tone::Good); }
+        is(Ready) || is(NoCable) || is(EndedStillListening)
+    }
+
     fn is_our_remote(&mut self, device: HANDLE) -> bool {
-        *self.devices.entry(device as usize).or_insert_with(|| unsafe {
+        self.devices.entry(device as usize).or_insert_with(|| unsafe {
             let (mut name, mut n) = ([0u16; 512], 512u32);
             GetRawInputDeviceInfoW(device, RIDI_DEVICENAME, name.as_mut_ptr().cast(), &mut n);
-            String::from_utf16_lossy(&name).to_ascii_uppercase().contains("VID&020171_PID&042F")
-        })
+            let path = String::from_utf16_lossy(&name[..name.iter().position(|&c| c == 0).unwrap_or(name.len())]);
+            path.to_ascii_uppercase().contains("VID&020171_PID&042F").then_some(path)
+        }).is_some()
     }
 }
 
@@ -145,7 +170,7 @@ fn main() {
         if let Some(w) = warning { status = (w, Tone::Bad); }
         APP.with(|a| *a.borrow_mut() = Some(App {
             host: null_mut(), ui: null_mut(), config, actions, status, lit: None, selected: 0, test_mode: false, tried: [false; BUTTONS.len()], paused: dev.is_some(), mouse: false,
-            engine: Engine::default(), devices: HashMap::new(), show_msg, taskbar_msg: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
+            engine: Engine::default(), devices: HashMap::new(), mic: None, show_msg, taskbar_msg: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
         }));
         if let Some(file) = shot {
             with(|a| if has("--test") { a.set_test_mode(true); a.tried[..18].fill(true); let s = a.test_progress(); a.say(s, Tone::Good) } else { a.lit = Some(13); a.selected = 13; a.say("Volume up: Volume up", Tone::Good) });
@@ -165,6 +190,7 @@ fn main() {
         if !has("--tray") { ui::show(); }
         let mut m: MSG = zeroed();
         while GetMessageW(&mut m, null_mut(), 0, 0) > 0 { TranslateMessage(&m); DispatchMessageW(&m); }
+        drop(with(|a| a.mic.take())); // the remote's microphone goes off, the PC's comes back
         tray(host, NIM_DELETE);
     }
 }
@@ -202,7 +228,7 @@ unsafe fn tray_menu(host: HWND) {
     DestroyMenu(menu);
     match picked {
         1 => ui::show(),
-        2 => { with(|a| { a.paused = !a.paused; a.engine.reset(); }); tray(host, NIM_MODIFY); }
+        2 => { with(|a| { a.paused = !a.paused; a.engine.reset(); if let Some(m) = &a.mic { m.stop(); } }); tray(host, NIM_MODIFY); }
         3 => { with(|a| { let on = !a.test_mode; a.set_test_mode(on) }); }
         4 => { sys::set_start_with_windows(!sys::starts_with_windows()); }
         5 => { ui::close(); PostQuitMessage(0); }
@@ -227,13 +253,15 @@ unsafe fn on_raw_input(l: LPARAM) {
     if len == 0 { return; }
     let device = head.hDevice;
     let before = with(|a| a.mouse_on());
+    let mut sound = false;
     with(|a| if a.is_our_remote(device) {
         for r in bytes[at + 8..].chunks_exact(len).take(count) {
-            if let Some(code) = remote::decode(r) { a.on_report(code); }
+            if r[0] == 0xF0 { sound = true; if let Some(m) = &a.mic { m.sound(&r[1..]); } }
+            if let Some(code) = remote::decode(r) { a.on_report(code, device); }
         }
     });
     if with(|a| a.mouse_on()) != before { if let Some(host) = with(|a| a.host) { tray(host, NIM_MODIFY); } }
-    ui::refresh();
+    if !sound { ui::refresh(); }
 }
 
 unsafe extern "system" fn host_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -247,6 +275,10 @@ unsafe extern "system" fn host_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LR
             }
             None => { KillTimer(h, HOLD_TIMER); }
         },
+        WM_MIC => {
+            if with(|a| a.on_mic(w)) == Some(true) { let _ = sys::voice_typing(); }
+            ui::refresh();
+        }
         WM_OPEN_FAILED => {
             with(|a| a.say(match w { 2 | 3 => "Couldn't find what that button opens. Check the address or path.".into(), n => format!("Windows couldn't open it (error {n}).") }, Tone::Bad));
             ui::refresh();

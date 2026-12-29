@@ -1,6 +1,6 @@
 [package]
 name = "fire-remote"
-version = "2.1.1"
+version = "2.2.0"
 edition = "2021"
 description = "Use an Amazon Fire TV Bluetooth remote as a programmable remote for Windows"
 license = "MIT"
@@ -11,6 +11,9 @@ path = "src/lib.rs"
 
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
+unsafe-libopus = "0.2"
+windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_Devices_FunctionDiscovery", "Win32_UI_Shell_PropertiesSystem", "Win32_System_Variant"] }
+windows-core = "0.62"
 
 [dependencies.windows-sys]
 version = "0.61"

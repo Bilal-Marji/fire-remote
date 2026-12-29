@@ -15,13 +15,16 @@ pub fn run(action: &Action, host: HWND, failed_msg: u32) -> Result<(), &'static 
         Action::Keys(k) => keys(k),
         Action::Click(m) => click(*m),
         Action::Open(target) => { open(target.clone(), host, failed_msg); Ok(()) }
-        Action::MouseMode => Ok(()), // the app keeps track of this one
+        Action::MouseMode | Action::VoiceTyping => Ok(()), // the app keeps track of these
         Action::Move(..) => glide(action, engine::TAP),
         Action::Scroll(way) => mouse(MOUSEEVENTF_WHEEL, 0, 0, *way as i32 * 120),
         Action::VoiceControl if process_running("voiceaccess.exe") => keys(&[VK_MENU, VK_SHIFT, b'B' as u16]),
         Action::VoiceControl => { open("voiceaccess.exe".into(), host, failed_msg); Ok(()) }
     }
 }
+
+/// Opens Windows voice typing, or stops it if it's listening.
+pub fn voice_typing() -> Result<(), &'static str> { keys(&[VK_LWIN, b'H' as u16]) }
 
 fn send(inputs: &[INPUT]) -> bool {
     unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32) == inputs.len() as u32 }
