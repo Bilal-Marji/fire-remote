@@ -83,7 +83,9 @@ The remote describes its buttons to the PC in a "report map". Windows rejects th
 1. It changes one byte, which marks the bad entry as constant. Windows then accepts the map. The change is made only if that exact faulty pattern is found, once.
 2. It passes button presses to the app in the remote's own vendor report, which Windows ignores. That way a button does only what you chose.
 
-It runs in user mode, and it doesn't store or send anything. The app uses no network connection of its own.
+The driver is written in Rust, on top of a small library made for this project, [`umdf-filter`](https://github.com/Bilal-Marji/umdf-filter). The library does the general work of a Windows filter driver and keeps the unsafe code in one file, so you can use it for other devices too. A copy is in `driver/umdf-filter`.
+
+The driver runs in user mode, and it doesn't store or send anything. The app uses no network connection of its own.
 
 | Folder | What's in it |
 | --- | --- |
