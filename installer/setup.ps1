@@ -8,8 +8,7 @@ $from = $PSScriptRoot; $files = 'FireRemoteFix.inf', 'FireRemoteFix.dll', 'FireR
 function Test-DriverCurrent { # the same driver is already installed, trusted, and not failing
   $same = @(Get-FixPackages | Where-Object { (Get-FileHash "$env:WINDIR\INF\$_").Hash -eq (Get-FileHash "$from\driver\FireRemoteFix.inf").Hash })
   if (-not $same.Count -or -not (Get-FixCerts)) { return $false }
-  $d = Get-Remote | Select-Object -First 1
-  return (-not $d) -or ($d.Status -eq 'OK' -and (Get-PnpDeviceProperty -InstanceId $d.InstanceId -KeyName DEVPKEY_Device_DriverInfPath).Data -in $same)
+  return -not (@(Get-Remote | Where-Object { $_.Status -ne 'OK' }).Count + @(Get-RemoteInf | Where-Object { $_ -notin $same }).Count)
 }
 
 function Install-Driver {
@@ -37,15 +36,15 @@ function Install-Driver {
       Write-Host "`n  Now pair the remote. In the window that opens: Add device > Bluetooth, then hold`n  HOME on the remote until it shows up. Waiting up to 4 minutes..." -ForegroundColor Cyan
       Start-Process 'ms-settings:bluetooth'
       for ($i = 0; $i -lt 120 -and -not (Get-Remote); $i++) { Start-Sleep 2 }
-      if (-not (Get-Remote)) { throw 'no supported remote was paired in time (it must be VID 0171, PID 042F)' }
+      if (-not (Get-Remote)) { throw "no supported remote was paired in time (it must be $(Get-Models))" }
       Start-Sleep 5
     }
-    $using = { (Get-PnpDeviceProperty -InstanceId (Get-Remote | Select-Object -First 1).InstanceId -KeyName DEVPKEY_Device_DriverInfPath).Data }
+    $others = { @(Get-RemoteInf | Where-Object { $_ -ne $new[0] }) } # what remotes that did not switch are using
     $reboot = $false
-    if ((& $using) -ne $new[0]) { $reboot = Set-RemoteDriver "$pkg\FireRemoteFix.inf" }
-    for ($i = 0; $i -lt 10; $i++) { Start-Sleep 2; $d = Get-Remote | Select-Object -First 1; if ($d.Status -eq 'OK') { break } }
-    if ((& $using) -ne $new[0]) { throw "Windows kept a different driver ($(& $using))" }
-    if ($d.Status -ne 'OK' -and -not $reboot) { throw "the driver was installed but did not start ($($d.Problem))" }
+    if (@(& $others).Count) { $reboot = Set-RemoteDriver "$pkg\FireRemoteFix.inf" }
+    for ($i = 0; $i -lt 10; $i++) { Start-Sleep 2; $bad = @(Get-Remote | Where-Object { $_.Status -ne 'OK' }); if (-not $bad.Count) { break } }
+    if (@(& $others).Count) { throw "Windows kept a different driver ($(& $others))" }
+    if ($bad.Count -and -not $reboot) { throw "the driver was installed but did not start ($($bad[0].Problem))" }
     if ($reboot) { Write-Host '  Windows wants a restart to finish.' -ForegroundColor Yellow }
     Remove-Fix $new @($cert.Thumbprint) # older versions
   } catch {
@@ -97,14 +96,14 @@ if (-not (Test-Admin)) { Restart-AsAdmin $PSCommandPath; exit }
 Write-Host "Fire Remote setup (unofficial, not affiliated with Amazon)`n" -ForegroundColor Cyan
 if ($os.Build -lt 22000) { Write-Host "This has only been tested on Windows 11.`n" -ForegroundColor Yellow }
 if ($current) { Write-Host 'The driver is already up to date, so only the app will be updated.' }
-else { Write-Host @'
+else { Write-Host @"
 This will:
   - make a certificate on this PC and add it to the PC's trusted lists (Trusted Root and Trusted Publishers).
     Its signing key is destroyed right after use, so nothing else can be signed with it.
-  - install a small driver, used only for this remote model (VID 0171, PID 042F)
+  - install a small driver, used only for supported remotes ($(Get-Models))
   - install the app in Program Files
 You can undo all of it in Settings > Apps > Fire Remote > Uninstall.
-'@ }
+"@ }
 if ((Read-Host "`nType Y to continue") -notmatch '^\s*y') { Write-Host 'Nothing was changed.'; Start-Sleep 2; exit }
 try {
   if (-not $current) { Write-Host "`n1/2 Driver"; Install-Driver }
