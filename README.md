@@ -15,8 +15,8 @@ Fire Remote is written in Rust and talks to Windows directly. There is no browse
 | Memory in the tray | about 2.5 to 3 MB (private memory) |
 | Memory with the window open | about 3 MB |
 | CPU while idle | 0 ms over 20 seconds |
-| App size | 447 KB |
-| Download | 316 KB, driver and installer included |
+| App size | 450 KB |
+| Download | 371 KB, driver and installer included |
 
 An earlier version of the app, in C#, used about 35 MB for the same job.
 
