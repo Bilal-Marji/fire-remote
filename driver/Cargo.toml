@@ -1,0 +1,12 @@
+[workspace]
+members = ["umdf-filter", "profiles", "fire-remote-driver"]
+resolver = "3"
+
+[workspace.metadata.wdk.driver-model]
+driver-type = "UMDF"
+umdf-version-major = 2
+target-umdf-version-minor = 15
+
+[profile.release]
+lto = true
+strip = true

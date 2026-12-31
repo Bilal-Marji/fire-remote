@@ -1,0 +1,18 @@
+[package]
+name = "fire-remote-driver"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[build-dependencies]
+wdk-build = "=0.6.0"
+
+[dependencies]
+profiles = { path = "../profiles" }
+umdf-filter = { path = "../umdf-filter" }
+
+[lints.rust]
+unsafe_code = "deny"
