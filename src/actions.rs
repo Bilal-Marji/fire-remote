@@ -33,6 +33,14 @@ pub fn in_mouse_mode(button: &str) -> Option<Action> {
     })
 }
 
+/// Where two buttons held together move the pointer: diagonally for two neighbouring arrows. Otherwise the first decides.
+pub fn both(first: Option<Action>, second: Option<Action>) -> Option<Action> {
+    match (&first, &second) {
+        (Some(Action::Move(x, y)), Some(Action::Move(dx, dy))) if x * dx + y * dy == 0 => Some(Action::Move(x + dx, y + dy)),
+        _ => first,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mouse { Left, Right, Middle }
 
@@ -148,6 +156,17 @@ mod tests {
         assert_eq!(parse("Mouse mode"), Ok(Action::MouseMode));
         assert!(!Action::MouseMode.repeats());
         assert!(!in_mouse_mode("center").unwrap().repeats());
+    }
+
+    #[test]
+    fn two_arrows_go_diagonally() {
+        let go = |a, b| both(in_mouse_mode(a), in_mouse_mode(b));
+        assert_eq!([go("up", "right"), go("right", "up")], [Some(Action::Move(1, -1)), Some(Action::Move(1, -1))]);
+        assert_eq!(go("down", "left"), Some(Action::Move(-1, 1)));
+        assert_eq!(go("up", "down"), in_mouse_mode("up"), "opposite arrows");
+        assert_eq!(go("up", "center"), in_mouse_mode("up"));
+        assert_eq!(go("center", "up"), in_mouse_mode("center"));
+        assert_eq!(go("menu", "up"), None);
     }
 
     #[test]

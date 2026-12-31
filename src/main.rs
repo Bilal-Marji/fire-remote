@@ -85,7 +85,16 @@ impl App {
 
     fn let_go(&mut self) { if let Some(k) = self.down.take() { let _ = sys::key(k, true); } }
 
-    fn on_report(&mut self, code: u32, device: HANDLE) {
+    /// What a button does in mouse mode, together with a second one held down.
+    fn pointer(&self, code: u32, second: u32) -> Option<Action> {
+        if !self.mouse_on() || self.test_mode || self.paused { return None; }
+        let alone = |c| remote::index_of(c).and_then(|i| actions::in_mouse_mode(BUTTONS[i].id));
+        actions::both(alone(code), alone(second))
+    }
+
+    fn on_report(&mut self, code: u32, second: u32, device: HANDLE) {
+        let pointer = self.pointer(code, second);
+        if pointer.as_ref().is_some_and(|p| self.engine.steer(code, p)) { return; }
         if code != self.engine.held() { self.let_go(); }
         if !self.engine.report(code) { return; }
         let Some(i) = remote::index_of(code) else { self.say(format!("Unknown button (code {code:X})."), Tone::Bad); return };
@@ -105,8 +114,7 @@ impl App {
             self.mic = Some(mic::Mic::start(path, move |e| unsafe { PostMessageW(host as HWND, WM_MIC, e as usize, 0); }));
             return;
         }
-        let pointer = if self.mouse_on() { actions::in_mouse_mode(BUTTONS[i].id) } else { None };
-        let pointing = pointer.is_some() && !self.test_mode;
+        let pointing = pointer.is_some();
         let action = if self.test_mode { Action::Keys(vec![0xAF]) } else { pointer.unwrap_or_else(|| self.actions[i].clone()) };
         let first = engine::first_delay(&action) as u32;
         let result = match &action {
@@ -270,7 +278,7 @@ unsafe fn on_raw_input(l: LPARAM) {
     with(|a| if a.is_our_remote(device) {
         for r in bytes[at + 8..].chunks_exact(len).take(count) {
             if r[0] == 0xF0 { sound = true; if let Some(m) = &a.mic { m.sound(&r[1..]); } }
-            if let Some(code) = remote::decode(r) { a.on_report(code, device); }
+            if let Some(code) = remote::decode(r) { a.on_report(code, remote::second(r), device); }
         }
     });
     if with(|a| a.mouse_on()) != before { if let Some(host) = with(|a| a.host) { tray(host, NIM_MODIFY); } }

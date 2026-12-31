@@ -51,7 +51,7 @@ To update, run the new version's Install.cmd. Your button layout is kept.
 
 - Click a button in the picture or the list, then pick an action.
 - **Type your own** takes a shortcut, such as `ctrl+shift+t`, or `open` followed by a website, file or app, such as `open https://www.youtube.com`.
-- **Mouse mode** turns the remote into a mouse. Press Channel / guide to switch it on or off, or set another button to **Mouse mode**. While it's on, the arrows move the pointer (hold one to go faster), Center clicks, and Rewind and Fast forward scroll. The other buttons keep their usual jobs.
+- **Mouse mode** turns the remote into a mouse. Press Channel / guide to switch it on or off, or set another button to **Mouse mode**. While it's on, the arrows move the pointer (hold one to go faster, or two to go diagonally), Center clicks, and Rewind and Fast forward scroll. The other buttons keep their usual jobs.
 - To type in a search box, click it in mouse mode, then press Alexa for Windows voice typing. It uses Microsoft's online speech service. Press Alexa again to stop.
 - Tap a volume button quickly to change the volume faster. Holding it doesn't work, because the remote reports volume and mute as released the moment you press them.
 - Turn on **Test mode** to check the remote. Every button becomes Volume up, and your layout is kept.

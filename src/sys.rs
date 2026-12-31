@@ -16,7 +16,7 @@ pub fn run(action: &Action, host: HWND, failed_msg: u32) -> Result<(), &'static 
         Action::Click(m) => click(*m),
         Action::Open(target) => { open(target.clone(), host, failed_msg); Ok(()) }
         Action::MouseMode | Action::VoiceTyping => Ok(()), // the app keeps track of these
-        Action::Move(..) => glide(action, engine::TAP),
+        Action::Move(x, y) => glide(action, if x * y != 0 { engine::diagonal(engine::TAP) } else { engine::TAP }),
         Action::Scroll(way) => mouse(MOUSEEVENTF_WHEEL, 0, 0, *way as i32 * 120),
         Action::VoiceControl if process_running("voiceaccess.exe") => keys(&[VK_MENU, VK_SHIFT, b'B' as u16]),
         Action::VoiceControl => { open("voiceaccess.exe".into(), host, failed_msg); Ok(()) }

@@ -32,6 +32,9 @@ fn travel(ms: u64) -> i32 {
     TAP + (200.0 * ramp + 650.0 * ramp * ramp + 1500.0 * (t - ramp)) as i32
 }
 
+/// How far to go each way, to cover `distance` at 45 degrees.
+pub fn diagonal(distance: i32) -> i32 { (distance as f64 * std::f64::consts::FRAC_1_SQRT_2).round() as i32 }
+
 pub fn first_delay(action: &Action) -> u64 { if !matches!(action, Action::Scroll(_)) { GLIDE_MS } else { FIRST_REPEAT_MS } }
 pub fn next_delay(action: &Action) -> u64 { if !matches!(action, Action::Scroll(_)) { GLIDE_MS } else { REPEAT_MS } }
 
@@ -58,9 +61,18 @@ impl Engine {
     /// How far to move the pointer now, to be where this press should have taken it.
     pub fn glide(&mut self, now: u64) -> i32 {
         let Some((_, end)) = self.repeating else { return 0 };
-        let step = travel((now + GIVE_UP_MS).saturating_sub(end)) - self.moved;
-        self.moved += step;
-        step
+        let (from, to) = (self.moved, travel((now + GIVE_UP_MS).saturating_sub(end)).max(self.moved));
+        self.moved = to;
+        // Moving both ways at once covers more ground, so each way gets less. Same speed in every direction.
+        if self.is_diagonal() { diagonal(to) - diagonal(from) } else { to - from }
+    }
+    fn is_diagonal(&self) -> bool { matches!(self.repeating, Some((Action::Move(x, y), _)) if x != 0 && y != 0) }
+    /// The pointer is already moving and the arrows held changed: turn, and keep the speed. False if it wasn't moving.
+    pub fn steer(&mut self, code: u32, to: &Action) -> bool {
+        match (&mut self.repeating, to) {
+            (Some((now @ Action::Move(..), _)), Action::Move(..)) if self.held != 0 && code != 0 => { *now = to.clone(); self.held = code; true }
+            _ => false,
+        }
     }
     /// How many steps this press of a volume button is worth. The remote reports volume buttons as released
     /// at once, so holding them can't be seen. Quick taps count for more instead: 1, 2, 3, then 4 steps each.
@@ -128,6 +140,23 @@ mod tests {
         };
         assert_eq!(hold(10), (TAP, TAP + 2350), "a tap is one nudge, and 2 seconds crosses a 1080p screen");
         assert_eq!(hold(50), hold(10), "a slow timer covers the same distance");
+    }
+
+    #[test]
+    fn turning_keeps_the_speed() {
+        let mut e = Engine::default();
+        e.report(1);
+        e.hold(Action::Move(0, -1), 0);
+        let mut up = 0;
+        for t in (0..=1000).step_by(10) { up += e.glide(t); }
+        assert!(e.steer(1, &Action::Move(1, -1)), "a second arrow joins");
+        let (mut each, straight) = (0, travel(2000) - travel(1000));
+        for t in (1010..=2000).step_by(10) { each += e.glide(t); }
+        assert_eq!(up, travel(1000) - TAP);
+        assert!((f64::from(each).hypot(f64::from(each)) - f64::from(straight)).abs() < 3.0, "{each} each way, {straight} straight");
+        assert!(e.steer(2, &Action::Move(1, 0)), "the first arrow is let go");
+        assert!(!e.report(2), "which is not a new press");
+        assert!(!e.report(0) && !e.steer(1, &Action::Move(1, 0)), "after letting go of both, nothing is moving");
     }
 
     #[test]
