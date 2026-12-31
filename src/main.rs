@@ -153,7 +153,7 @@ impl App {
             let (mut name, mut n) = ([0u16; 512], 512u32);
             GetRawInputDeviceInfoW(device, RIDI_DEVICENAME, name.as_mut_ptr().cast(), &mut n);
             let path = String::from_utf16_lossy(&name[..name.iter().position(|&c| c == 0).unwrap_or(name.len())]);
-            path.to_ascii_uppercase().contains("VID&020171_PID&042F").then_some(path)
+            remote::is_supported(&path).then_some(path)
         }).is_some()
     }
 }

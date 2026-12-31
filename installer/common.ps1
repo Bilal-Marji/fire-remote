@@ -1,6 +1,6 @@
 # Shared by setup.ps1 and uninstall.ps1.
 $SUBJECT = 'CN=Fire Remote Fix (this PC only)'
-$HWID = 'BTHLEDevice\{00001812-0000-1000-8000-00805f9b34fb}_Dev_VID&020171_PID&042f'
+$SUPPORTED = "$PSScriptRoot\driver\FireRemoteFix.inf" # lists the supported remotes
 Add-Type @'
 using System; using System.ComponentModel; using System.Runtime.InteropServices;
 public static class NewDev {
@@ -10,8 +10,19 @@ public static class NewDev {
     if (!UpdateDriverForPlugAndPlayDevicesW(IntPtr.Zero, hwid, inf, 1, out r)) { int e = Marshal.GetLastWin32Error(); throw new Exception("Windows refused the driver: 0x" + e.ToString("X8") + " " + new Win32Exception(e).Message); }
     return r; } }
 '@
-function Get-Remote { Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'BTHLEDEVICE\{00001812-*VID&020171_PID&042F*' } }
-function Set-RemoteDriver($inf) { [NewDev]::Force($HWID, $inf) }
+function Get-SupportedIds($inf) { @(Select-String -LiteralPath $inf -Pattern '^\s*%\w+%\s*=\s*Fix\s*,\s*(BTHLEDevice\\[^\s;]+)' | ForEach-Object { $_.Matches[0].Groups[1].Value }) }
+function Get-Remote($id = (Get-SupportedIds $SUPPORTED)) {
+  Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $d = $_.InstanceId; @($id | Where-Object { $d.StartsWith($_, 'OrdinalIgnoreCase') }).Count }
+}
+function Install-ForModel($id, $inf) { [NewDev]::Force($id, $inf) }
+# Gives every paired remote that this setup file supports its driver. True if Windows wants a restart.
+function Set-RemoteDriver($inf) {
+  $reboot = $false
+  foreach ($id in (Get-SupportedIds $inf)) { if (Get-Remote $id) { if (Install-ForModel $id $inf) { $reboot = $true } } }
+  $reboot
+}
+function Get-RemoteInf { @(Get-Remote | ForEach-Object { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_DriverInfPath).Data }) }
+function Get-Models { (Get-SupportedIds $SUPPORTED | ForEach-Object { if ($_ -match 'VID&..(\w{4})_PID&(\w{4})') { "VID $($Matches[1]), PID $($Matches[2])".ToUpper() } }) -join ' or ' }
 function Show-Remote {
   Get-Remote | ForEach-Object { $id = $_.InstanceId; $p = { param($k) (Get-PnpDeviceProperty -InstanceId $id -KeyName $k -ErrorAction SilentlyContinue).Data }
     Write-Host "  $($_.FriendlyName): $($_.Status) $($_.Problem), setup file $(& $p 'DEVPKEY_Device_DriverInfPath')"

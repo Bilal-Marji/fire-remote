@@ -1,5 +1,14 @@
 //! The remote's buttons and the report format sent by the FireRemoteFix driver.
 
+/// Vendor and product of every supported remote. The driver's setup file must list the same ones.
+pub const REMOTES: [(u16, u16); 1] = [(0x0171, 0x042F)];
+
+/// Whether an input device path belongs to a supported remote.
+pub fn is_supported(path: &str) -> bool {
+    let path = path.to_ascii_uppercase();
+    REMOTES.iter().any(|(v, p)| path.contains(&format!("VID&02{v:04X}_PID&{p:04X}")))
+}
+
 pub struct Button {
     pub code: u32,
     /// Key used in config.json.
@@ -71,6 +80,15 @@ mod tests {
         for (bytes, id) in seen {
             assert_eq!(BUTTONS[index_of(decode(&bytes).unwrap()).unwrap()].id, id);
         }
+    }
+
+    #[test]
+    fn supports_what_the_setup_file_lists() {
+        let inf = include_str!("../driver/package/FireRemoteFix.inf");
+        let listed: Vec<_> = inf.lines().filter(|l| l.contains("= Fix, BTHLEDevice")).collect();
+        assert_eq!(listed.len(), REMOTES.len());
+        assert!(listed.iter().all(|l| is_supported(l)), "{listed:?}");
+        assert!(!is_supported(r"\\?\HID#VID&020171_PID&0430"));
     }
 
     #[test]
