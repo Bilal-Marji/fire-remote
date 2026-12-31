@@ -63,6 +63,11 @@ pub fn decode(r: &[u8]) -> Option<u32> {
     })
 }
 
+/// The second key held down at the same time, or 0. The Rust driver puts it in the last byte.
+pub fn second(r: &[u8]) -> u32 {
+    match r { [0xEF, 1, _, key, ..] if *key != 0 => 0x0100 | *key as u32, _ => 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -96,5 +101,6 @@ mod tests {
         assert_eq!(decode(&[0xEF, 0, 0, 0]), Some(0));
         assert_eq!(decode(&[0xF0, 1, 2, 3]), None);
         assert_eq!(decode(&[0xEF, 1]), None);
+        assert_eq!([second(&[0xEF, 1, 0x52, 0x4F]), second(&[0xEF, 1, 0x52, 0]), second(&[0xEF, 2, 0x23, 2]), second(&[])], [0x01_4F, 0, 0, 0]);
     }
 }
