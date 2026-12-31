@@ -88,7 +88,7 @@ It runs in user mode, and it doesn't store or send anything. The app uses no net
 | Folder | What's in it |
 | --- | --- |
 | `src/` | The app, in Rust |
-| `driver/` | The driver, in C, and its tests |
+| `driver/` | The driver, in Rust, and its tests. `umdf-filter` is the general part, `profiles` is what it knows about the remote. |
 | `installer/` | Setup and uninstall scripts |
 | `tools/` | `package.ps1` builds the download. `ui-check.ps1` tests the window on a paused copy of the app. |
 
@@ -102,7 +102,7 @@ cargo build --release
 powershell -File tools\ui-check.ps1 -Exe target\release\fire-remote.exe
 ```
 
-For the driver, you also need the Visual Studio 2022 Build Tools and the Windows Driver Kit (NuGet package `Microsoft.Windows.WDK.x64`). Unpack it, run `driver\build.cmd <folder>`, copy `FireRemoteFix.dll` into `driver\package`, then run `tools\package.ps1`.
+For the driver, you also need the Visual Studio 2022 Build Tools, [LLVM](https://github.com/llvm/llvm-project/releases) and the Windows Driver Kit (NuGet package `Microsoft.Windows.WDK.x64`). Unpack the kit, run `driver\build.cmd <kit folder> <LLVM bin folder>`, then run `tools\package.ps1`.
 
 If the linker says it can't open an output file, the folder path is too long for Windows. Set `CARGO_TARGET_DIR` to a short folder.
 

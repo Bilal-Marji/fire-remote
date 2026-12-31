@@ -1,0 +1,23 @@
+[package]
+name = "umdf-filter"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Write Windows user-mode filter drivers in safe Rust"
+
+[build-dependencies]
+wdk-build = "=0.6.0"
+
+[dependencies]
+wdk-sys = "=0.5.2"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+
+[dev-dependencies]
+wdk-sys = { version = "=0.5.2", features = ["test-stubs"] }
